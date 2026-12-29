@@ -1014,5 +1014,7 @@
   "settings.word_external_engine_hint": "Disattivato per impostazione predefinita. Se attivo, lo strumento Word-PDF usa LibreOffice o Microsoft Word installato e indica quale motore è stato usato. Altrimenti viene usato il convertitore integrato.",
   "status.created_word_pdf_external": "PDF di {pages} pagine creato dal documento Word con {engine}",
   "status.word_engine_fallback": " (motore integrato utilizzato: {reason})",
-  "status.current": "{name} ({pages} pagine · {size})"
+  "status.current": "{name} ({pages} pagine · {size})",
+  "settings.show_bottom_bar": "Mostra la barra rapida inferiore",
+  "settings.show_bottom_bar_hint": "Barra di azioni rapide in fondo alla vista del documento (Riepilogo rapido, Modifica PDF, Aggiungi un timbro, Organizza, Confronta). Le azioni restano disponibili dalla barra degli strumenti e dai pannelli laterali quando è nascosta."
 }

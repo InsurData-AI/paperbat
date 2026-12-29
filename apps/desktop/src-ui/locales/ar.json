@@ -1014,5 +1014,7 @@
   "settings.word_external_engine_hint": "مطفأ افتراضياً. عند تفعيله تستخدم أداة Word إلى PDF برنامج LibreOffice أو Microsoft Word المثبّت عندك إن وُجد، وتخبرك أي محرك عمل. وإلا يُستخدم المحوّل المدمج.",
   "status.created_word_pdf_external": "أُنشئ PDF من {pages} صفحة من مستند Word باستخدام {engine}",
   "status.word_engine_fallback": " (استُخدم المحرك المدمج: {reason})",
-  "status.current": "{name} ({pages} صفحة · {size})"
+  "status.current": "{name} ({pages} صفحة · {size})",
+  "settings.show_bottom_bar": "إظهار شريط الإجراءات السريعة السفلي",
+  "settings.show_bottom_bar_hint": "شريط الإجراءات السريعة أسفل عرض المستند (ملخص سريع، تحرير PDF، إضافة ختم، تنظيم، مقارنة). تظل إجراءاته متاحة من شريط الأدوات واللوحات الجانبية عند إخفائه."
 }

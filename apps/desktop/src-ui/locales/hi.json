@@ -1014,5 +1014,7 @@
   "settings.word_external_engine_hint": "डिफ़ॉल्ट रूप से बंद। चालू होने पर Word से PDF उपकरण आपके स्थापित LibreOffice या Microsoft Word का उपयोग करता है और बताता है कि कौन सा इंजन चला। अन्यथा अंतर्निहित कनवर्टर उपयोग होता है।",
   "status.created_word_pdf_external": "Word दस्तावेज़ से {engine} द्वारा {pages}-पृष्ठ PDF बनाया गया",
   "status.word_engine_fallback": " (अंतर्निहित इंजन उपयोग हुआ: {reason})",
-  "status.current": "{name} ({pages} पृष्ठ · {size})"
+  "status.current": "{name} ({pages} पृष्ठ · {size})",
+  "settings.show_bottom_bar": "नीचे की त्वरित पट्टी दिखाएँ",
+  "settings.show_bottom_bar_hint": "दस्तावेज़ दृश्य के निचले भाग में त्वरित क्रिया पट्टी (त्वरित सारांश, PDF संपादित करें, मुहर जोड़ें, व्यवस्थित, तुलना करें)। छिपाने पर भी ये क्रियाएँ टूलबार और साइड पैनल में उपलब्ध रहती हैं।"
 }

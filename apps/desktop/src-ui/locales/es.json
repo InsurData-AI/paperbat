@@ -1014,5 +1014,7 @@
   "settings.word_external_engine_hint": "Desactivado por defecto. Al activarlo, la herramienta Word a PDF usa tu LibreOffice o Microsoft Word instalado y te dice qué motor se ejecutó. Si no, se usa el conversor integrado.",
   "status.created_word_pdf_external": "PDF de {pages} páginas creado desde el documento Word con {engine}",
   "status.word_engine_fallback": " (se usó el motor integrado: {reason})",
-  "status.current": "{name} ({pages} páginas · {size})"
+  "status.current": "{name} ({pages} páginas · {size})",
+  "settings.show_bottom_bar": "Mostrar la barra rápida inferior",
+  "settings.show_bottom_bar_hint": "Barra de acciones rápidas en la parte inferior de la vista del documento (Resumen rápido, Editar PDF, Añadir un sello, Organizar, Comparar). Sus acciones siguen disponibles en la barra de herramientas y los paneles laterales cuando se oculta."
 }

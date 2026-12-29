@@ -1014,5 +1014,7 @@
   "settings.word_external_engine_hint": "По умолчанию выключено. Когда включено, инструмент Word в PDF использует установленный LibreOffice или Microsoft Word и сообщает, какой движок работал. Иначе используется встроенный конвертер.",
   "status.created_word_pdf_external": "Создан PDF на {pages} стр. из документа Word с помощью {engine}",
   "status.word_engine_fallback": " (использован встроенный движок: {reason})",
-  "status.current": "{name} ({pages} стр. · {size})"
+  "status.current": "{name} ({pages} стр. · {size})",
+  "settings.show_bottom_bar": "Показывать нижнюю панель быстрых действий",
+  "settings.show_bottom_bar_hint": "Панель быстрых действий внизу области документа (Краткая сводка, Редактировать PDF, Добавить штамп, Страницы, Сравнить). При скрытии её действия остаются доступны на панели инструментов и в боковых панелях."
 }

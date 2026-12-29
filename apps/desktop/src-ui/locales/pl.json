@@ -1014,5 +1014,7 @@
   "settings.word_external_engine_hint": "Domyślnie wyłączone. Po włączeniu narzędzie Word do PDF używa zainstalowanego LibreOffice lub Microsoft Word i informuje, który silnik działał. W przeciwnym razie używany jest wbudowany konwerter.",
   "status.created_word_pdf_external": "Utworzono {pages}-stronicowy PDF z dokumentu Word przy użyciu {engine}",
   "status.word_engine_fallback": " (użyto wbudowanego silnika: {reason})",
-  "status.current": "{name} ({pages} str. · {size})"
+  "status.current": "{name} ({pages} str. · {size})",
+  "settings.show_bottom_bar": "Pokaż dolny pasek szybkich akcji",
+  "settings.show_bottom_bar_hint": "Pasek szybkich działań na dole widoku dokumentu (Szybkie podsumowanie, Edytuj PDF, Dodaj pieczęć, Porządkuj, Porównaj). Po ukryciu jego działania pozostają dostępne na pasku narzędzi i w panelach bocznych."
 }

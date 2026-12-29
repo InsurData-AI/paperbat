@@ -1014,5 +1014,7 @@
   "settings.word_external_engine_hint": "기본적으로 꺼져 있습니다. 켜면 Word-PDF 도구가 설치된 LibreOffice 또는 Microsoft Word를 사용하고 어떤 엔진이 실행됐는지 알려줍니다. 그렇지 않으면 내장 변환기가 사용됩니다.",
   "status.created_word_pdf_external": "{engine}을(를) 사용해 Word 문서에서 {pages}페이지 PDF를 만들었습니다",
   "status.word_engine_fallback": " (내장 엔진 사용: {reason})",
-  "status.current": "{name} ({pages}페이지 · {size})"
+  "status.current": "{name} ({pages}페이지 · {size})",
+  "settings.show_bottom_bar": "하단 빠른 작업 표시줄 표시",
+  "settings.show_bottom_bar_hint": "문서 보기 하단의 빠른 작업 표시줄(빠른 요약, PDF 편집, 스탬프 추가, 구성, 비교). 숨겨도 각 작업은 도구 모음과 측면 패널에서 계속 사용할 수 있습니다."
 }

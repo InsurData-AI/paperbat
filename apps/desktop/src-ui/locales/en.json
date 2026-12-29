@@ -1014,5 +1014,7 @@
   "settings.word_external_engine_hint": "Off by default. When on, the Word to PDF tool uses your installed LibreOffice or Microsoft Word if found, and tells you which engine ran. Otherwise the built-in converter is used.",
   "status.created_word_pdf_external": "Created {pages}-page PDF from Word document using {engine}",
   "status.word_engine_fallback": " (built-in engine used: {reason})",
-  "status.current": "{name} ({pages} pages · {size})"
+  "status.current": "{name} ({pages} pages · {size})",
+  "settings.show_bottom_bar": "Show bottom quick bar",
+  "settings.show_bottom_bar_hint": "Quick-action bar at the bottom of the document view (Quick summary, Edit PDF, Add stamp, Organize, Compare). Its actions stay available from the toolbar and side panels when hidden."
 }

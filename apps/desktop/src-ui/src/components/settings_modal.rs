@@ -329,6 +329,24 @@ pub fn SettingsModal(
                             }.into_any(),
                             SettingsTab::Viewer => view! {
                                 <div class="settings-section">
+                                    <label class="settings-check-row">
+                                        <input
+                                            type="checkbox"
+                                            prop:checked=move || home_prefs.get().show_bottom_bar
+                                            on:change=move |ev| {
+                                                let mut p = home_prefs.get_untracked();
+                                                p.show_bottom_bar = event_target_checked(&ev);
+                                                on_update_home_prefs.run(p);
+                                            }
+                                        />
+                                        <div>
+                                            <strong>{move || i18n.t("settings.show_bottom_bar", "Show bottom quick bar")}</strong>
+                                            <span class="settings-hint">
+                                                {move || i18n.t("settings.show_bottom_bar_hint", "Quick-action bar at the bottom of the document view (Quick summary, Edit PDF, Add stamp, Organize, Compare). Its actions stay available from the toolbar and side panels when hidden.")}
+                                            </span>
+                                        </div>
+                                    </label>
+
                                     <div class="settings-row">
                                         <label for="settings-zoom-select">
                                             {move || i18n.t("settings.default_zoom", "Default zoom")}

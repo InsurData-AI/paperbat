@@ -12,6 +12,7 @@ use crate::tauri_api::{
     PageEditableContent, PageTransform, PdfSummary, PreflightReport, RenderedPage, RgbColor,
     SearchHit, SignatureInfo, SystemFontFamily, format_bytes, hex_to_rgb, rgb_to_hex,
 };
+use crate::tool_registry::HomePrefs;
 use crate::types::{OpenTab, OrganizeGridItem, StatusKind};
 use leptos::prelude::*;
 use std::collections::HashMap;
@@ -937,6 +938,7 @@ fn copy_to_clipboard(text: &str) -> bool {
 #[component]
 pub fn DocumentStudio(
     tab: Signal<OpenTab>,
+    home_prefs: ReadSignal<HomePrefs>,
     on_apply_edit: Callback<(String, String)>,
     /// A signed revision (working file) and where the user saved it, if they did.
     on_signed: Callback<(String, Option<String>)>,
@@ -7743,57 +7745,59 @@ pub fn DocumentStudio(
                         }}
                     </div>
 
-                    // Bottom Floating Quick Pill
-                    <div class="bottom-pill">
-                        <button
-                            type="button"
-                            class="chrome-btn"
-                            on:click=move |_| set_right_tab.set(Some(RightDrawerTab::Summary))
-                        >
-                            {svg_icon(IC_SPARKLES, 14, "#c084fc")}
-                            " " {move || i18n.t("studio.quick_summary", "Quick summary")}
-                        </button>
-                        <button
-                            type="button"
-                            class="chrome-btn"
-                            on:click=move |_| {
-                                set_left_open.set(true);
-                                set_active_tool.set(Some(StudioToolId::Edit));
-                                activate_mode(QuickMode::EditContent);
-                            }
-                        >
-                            {svg_icon(IC_EDIT, 14, "#38bdf8")}
-                            " " {move || i18n.t("tools.edit.label", "Edit PDF")}
-                        </button>
-                        <button
-                            type="button"
-                            class="chrome-btn"
-                            on:click=move |_| {
-                                set_left_open.set(true);
-                                set_active_tool.set(Some(StudioToolId::Stamp));
-                                activate_mode(QuickMode::Stamp);
-                            }
-                        >
-                            {svg_icon(IC_STAMP, 14, "#4ade80")}
-                            " " {move || i18n.t("tools.stamp.label", "Add stamp")}
-                        </button>
-                        <button
-                            type="button"
-                            class="chrome-btn"
-                            on:click=move |_| set_organize_grid_open.set(true)
-                        >
-                            {svg_icon(IC_GRID, 14, "#60a5fa")}
-                            " " {move || i18n.t("studio.tab_organize", "Organize")}
-                        </button>
-                        <button
-                            type="button"
-                            class="chrome-btn"
-                            on:click=handle_compare
-                        >
-                            {svg_icon(IC_COMPARE, 14, "#f472b6")}
-                            " " {move || i18n.t("studio.compare_btn", "Compare")}
-                        </button>
-                    </div>
+                    // Bottom Floating Quick Pill (Settings -> Viewer & Print -> Show bottom quick bar)
+                    <Show when=move || home_prefs.get().show_bottom_bar>
+                        <div class="bottom-pill">
+                            <button
+                                type="button"
+                                class="chrome-btn"
+                                on:click=move |_| set_right_tab.set(Some(RightDrawerTab::Summary))
+                            >
+                                {svg_icon(IC_SPARKLES, 14, "#c084fc")}
+                                " " {move || i18n.t("studio.quick_summary", "Quick summary")}
+                            </button>
+                            <button
+                                type="button"
+                                class="chrome-btn"
+                                on:click=move |_| {
+                                    set_left_open.set(true);
+                                    set_active_tool.set(Some(StudioToolId::Edit));
+                                    activate_mode(QuickMode::EditContent);
+                                }
+                            >
+                                {svg_icon(IC_EDIT, 14, "#38bdf8")}
+                                " " {move || i18n.t("tools.edit.label", "Edit PDF")}
+                            </button>
+                            <button
+                                type="button"
+                                class="chrome-btn"
+                                on:click=move |_| {
+                                    set_left_open.set(true);
+                                    set_active_tool.set(Some(StudioToolId::Stamp));
+                                    activate_mode(QuickMode::Stamp);
+                                }
+                            >
+                                {svg_icon(IC_STAMP, 14, "#4ade80")}
+                                " " {move || i18n.t("tools.stamp.label", "Add stamp")}
+                            </button>
+                            <button
+                                type="button"
+                                class="chrome-btn"
+                                on:click=move |_| set_organize_grid_open.set(true)
+                            >
+                                {svg_icon(IC_GRID, 14, "#60a5fa")}
+                                " " {move || i18n.t("studio.tab_organize", "Organize")}
+                            </button>
+                            <button
+                                type="button"
+                                class="chrome-btn"
+                                on:click=handle_compare
+                            >
+                                {svg_icon(IC_COMPARE, 14, "#f472b6")}
+                                " " {move || i18n.t("studio.compare_btn", "Compare")}
+                            </button>
+                        </div>
+                    </Show>
                 </section>
 
                 // 5. Right Expandable Inspector Drawer (resizable)

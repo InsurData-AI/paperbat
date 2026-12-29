@@ -1014,5 +1014,7 @@
   "settings.word_external_engine_hint": "За замовчуванням вимкнено. Коли увімкнено, інструмент Word у PDF використовує встановлений LibreOffice або Microsoft Word і повідомляє, який рушій працював. Інакше використовується вбудований конвертер.",
   "status.created_word_pdf_external": "Створено PDF на {pages} стор. з документа Word за допомогою {engine}",
   "status.word_engine_fallback": " (використано вбудований рушій: {reason})",
-  "status.current": "{name} ({pages} стор. · {size})"
+  "status.current": "{name} ({pages} стор. · {size})",
+  "settings.show_bottom_bar": "Показувати нижню панель швидких дій",
+  "settings.show_bottom_bar_hint": "Панель швидких дій унизу області документа (Короткий підсумок, Редагувати PDF, Додати штамп, Сторінки, Порівняти). Коли її приховано, ці дії залишаються доступними на панелі інструментів і в бічних панелях."
 }

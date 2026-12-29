@@ -1014,5 +1014,7 @@
   "settings.word_external_engine_hint": "به‌طور پیش‌فرض خاموش است. وقتی روشن باشد، ابزار Word به PDF از LibreOffice یا Microsoft Word نصب‌شده استفاده می‌کند و می‌گوید کدام موتور اجرا شد. در غیر این صورت مبدل داخلی به کار می‌رود.",
   "status.created_word_pdf_external": "PDF ‏{pages} صفحه‌ای از سند Word با {engine} ساخته شد",
   "status.word_engine_fallback": " (موتور داخلی استفاده شد: {reason})",
-  "status.current": "{name} ({pages} صفحه · {size})"
+  "status.current": "{name} ({pages} صفحه · {size})",
+  "settings.show_bottom_bar": "نمایش نوار سریع پایین",
+  "settings.show_bottom_bar_hint": "نوار کنش‌های سریع در پایین نمای سند (خلاصهٔ سریع، ویرایش PDF، افزودن مهر، سازمان‌دهی، مقایسه). هنگام پنهان بودن، این کنش‌ها از نوار ابزار و پنل‌های کناری در دسترس می‌مانند."
 }

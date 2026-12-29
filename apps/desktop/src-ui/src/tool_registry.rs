@@ -52,6 +52,9 @@ pub struct HomePrefs {
     pub default_print_dpi: u32,
     #[serde(default)]
     pub default_print_margin_mm: u32,
+    /// Show the floating quick-action pill at the bottom of the document view.
+    #[serde(default = "default_true")]
+    pub show_bottom_bar: bool,
 }
 
 fn default_true() -> bool {
@@ -82,6 +85,7 @@ impl Default for HomePrefs {
             default_zoom_mode: default_zoom_mode(),
             default_print_dpi: default_print_dpi(),
             default_print_margin_mm: 0,
+            show_bottom_bar: true,
         }
     }
 }
@@ -647,5 +651,23 @@ mod tests {
         assert!(tool_ids("organize").contains(&"insert_blank"));
         assert!(tool_ids("organize").contains(&"insert_from_file"));
         assert_eq!(tool_ids("ai_spaces"), ["summary", "spaces"]);
+    }
+
+    #[test]
+    fn stored_prefs_without_bottom_bar_field_keep_the_bar_visible() {
+        let legacy = r#"{"showHero":false,"recentView":"grid","restoreSession":false}"#;
+        let prefs: HomePrefs = serde_json::from_str(legacy).expect("legacy prefs parse");
+        assert!(!prefs.show_hero);
+        assert!(prefs.show_bottom_bar);
+        assert!(HomePrefs::default().show_bottom_bar);
+
+        let hidden = HomePrefs {
+            show_bottom_bar: false,
+            ..HomePrefs::default()
+        };
+        let json = serde_json::to_string(&hidden).expect("serialize prefs");
+        assert!(json.contains(r#""showBottomBar":false"#));
+        let back: HomePrefs = serde_json::from_str(&json).expect("roundtrip prefs");
+        assert!(!back.show_bottom_bar);
     }
 }
