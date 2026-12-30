@@ -1,3 +1,4 @@
+use crate::app::normalize_path_key;
 use crate::components::cert_sign_modal::{Appearance, CertSignChoice, CertSignModal};
 use crate::components::insert_pages_dialog::InsertPagesDialog;
 use crate::components::organize_grid_view::OrganizeGridView;
@@ -1211,6 +1212,48 @@ fn read_text_selection_popover(
     })
 }
 
+/// localStorage key for the per-document last-viewed page map (normalized path -> page index).
+const LAST_PAGE_STORAGE_KEY: &str = "paperbat.studio.last_page.v1";
+
+/// Remembered 0-based page index for `original_path` in the persisted JSON map.
+fn saved_page_index(raw: Option<&str>, original_path: &str) -> Option<usize> {
+    let map: HashMap<String, usize> = serde_json::from_str(raw?).ok()?;
+    map.get(&normalize_path_key(original_path)).copied()
+}
+
+/// Updated JSON map with `original_path` pointing at `index`, or `None` when the map already
+/// says so (nothing to write).
+fn with_saved_page_index(raw: Option<&str>, original_path: &str, index: usize) -> Option<String> {
+    let mut map: HashMap<String, usize> = raw
+        .and_then(|s| serde_json::from_str(s).ok())
+        .unwrap_or_default();
+    let key = normalize_path_key(original_path);
+    if map.get(&key) == Some(&index) {
+        return None;
+    }
+    map.insert(key, index);
+    serde_json::to_string(&map).ok()
+}
+
+/// Page index to open `original_path` on: the remembered index clamped to `page_count`, or 0
+/// when nothing is remembered (or the stored map is unreadable).
+fn restored_page_index(raw: Option<&str>, original_path: &str, page_count: usize) -> usize {
+    if page_count == 0 {
+        return 0;
+    }
+    saved_page_index(raw, original_path)
+        .map(|i| i.min(page_count - 1))
+        .unwrap_or(0)
+}
+
+/// Persist the page `original_path` was last viewed on.
+fn remember_page_index(original_path: &str, index: usize) {
+    let raw = tauri_api::storage_get(LAST_PAGE_STORAGE_KEY);
+    if let Some(json) = with_saved_page_index(raw.as_deref(), original_path, index) {
+        tauri_api::storage_set(LAST_PAGE_STORAGE_KEY, &json);
+    }
+}
+
 #[component]
 pub fn DocumentStudio(
     tab: Signal<OpenTab>,
@@ -1229,6 +1272,12 @@ pub fn DocumentStudio(
     let initial_tab = tab.get_untracked();
     let initial_pages = build_page_items(&initial_tab);
     let initial_split = format!("1-{}", initial_tab.meta.page_count.clamp(1, 2));
+    // Reopen the document on the page it was last viewed on.
+    let initial_page_index = restored_page_index(
+        tauri_api::storage_get(LAST_PAGE_STORAGE_KEY).as_deref(),
+        &initial_tab.original_path,
+        initial_pages.len(),
+    );
 
     // Layout & active mode signals
     let (left_open, set_left_open) = signal(true);
@@ -1281,7 +1330,7 @@ pub fn DocumentStudio(
     // Pages & render state
     let (pages, set_pages) = signal::<Vec<OrganizeGridItem>>(initial_pages);
     let (dirty_order, set_dirty_order) = signal(false);
-    let (active_index, set_active_index) = signal::<usize>(0);
+    let (active_index, set_active_index) = signal::<usize>(initial_page_index);
     let init_home_prefs = crate::tool_registry::load_home_prefs();
     let init_zoom = match init_home_prefs.default_zoom_mode.as_str() {
         "actual" => 1.0_f32,
@@ -1845,6 +1894,30 @@ pub fn DocumentStudio(
         }
     };
 
+    // Scroll to `idx` once the page stages rebuilt for a newly activated tab are laid out
+    // (next animation frame), keeping the scroll-spy quiet during the programmatic jump.
+    let scroll_to_page_after_layout = move |idx: usize| {
+        programmatic_scroll_until.set_value(js_sys::Date::now() + 450.0);
+        let cb = wasm_bindgen::closure::Closure::once_into_js(move || {
+            // Another tab switch may have happened before this frame; only scroll if the
+            // open document is still sitting on the page we restored.
+            if active_index.get_untracked() != idx {
+                return;
+            }
+            programmatic_scroll_until.set_value(js_sys::Date::now() + 300.0);
+            if presentation_mode.get_untracked() || idx == 0 {
+                if let Some(v) = viewer_ref.get_untracked() {
+                    v.set_scroll_top(0);
+                }
+            } else if let Some(el) = active_stage_el(idx) {
+                el.scroll_into_view();
+            }
+        });
+        if let Some(win) = web_sys::window() {
+            let _ = win.request_animation_frame(cb.as_ref().unchecked_ref());
+        }
+    };
+
     // Load installed OS font families once for the Word-ribbon font dropdown
     Effect::new(move |_| {
         wasm_bindgen_futures::spawn_local(async move {
@@ -2308,6 +2381,7 @@ pub fn DocumentStudio(
             last_tab_id.set_value(current.id.clone());
             last_file_path.set_value(path);
             let new_pages = build_page_items(&current);
+            let new_page_len = new_pages.len();
             let page_count = current.meta.page_count;
             set_pages.set(new_pages);
             set_dirty_order.set(false);
@@ -2319,7 +2393,14 @@ pub fn DocumentStudio(
                         let _ = w.cancel_animation_frame(raf_id);
                     }
                 }
-                set_active_index.set(0);
+                // Reopen the document on the page it was last viewed on (clamped).
+                let restored_index = restored_page_index(
+                    tauri_api::storage_get(LAST_PAGE_STORAGE_KEY).as_deref(),
+                    &current.original_path,
+                    new_page_len,
+                );
+                set_active_index.set(restored_index);
+                scroll_to_page_after_layout(restored_index);
                 set_rendered_pages.set(HashMap::new());
                 set_search_hits.set(Vec::new());
                 set_compare_report.set(None);
@@ -2598,6 +2679,33 @@ pub fn DocumentStudio(
                     _ => {}
                 }
             }
+        }
+    });
+
+    // The first tab mounts with its remembered page index already in `active_index`; scroll it
+    // into view once the page stages exist in the DOM.
+    Effect::new(move |_| {
+        if initial_page_index > 0 {
+            scroll_to_page_after_layout(initial_page_index);
+        }
+    });
+
+    // Remember the page each document was last viewed on, keyed by its original file path.
+    // The first run after the active tab or its working file changes is skipped, so a tab
+    // switch can never store the previous tab's page under the new tab before its restored
+    // index lands (the stored value is already correct in that case).
+    let remembered_page_ctx = StoredValue::new(String::new());
+    Effect::new(move |_| {
+        let index = active_index.get();
+        let page_len = pages.with(Vec::len);
+        let (tab_id, working_path) = tab.with(|t| (t.id.clone(), t.meta.file_path.clone()));
+        let ctx = format!("{tab_id}\u{1f}{working_path}");
+        if !remembered_page_ctx.with_value(|last| *last == ctx) {
+            remembered_page_ctx.set_value(ctx);
+            return;
+        }
+        if page_len > 0 && index < page_len {
+            remember_page_index(&tab.with_untracked(|t| t.original_path.clone()), index);
         }
     });
 
@@ -9892,6 +10000,52 @@ pub fn DocumentStudio(
                 }
             })}
         </>
+    }
+}
+
+#[cfg(test)]
+mod last_page_tests {
+    use super::{restored_page_index, saved_page_index, with_saved_page_index};
+
+    #[test]
+    fn remembered_page_round_trips_and_normalizes_windows_paths() {
+        let raw = with_saved_page_index(None, r"C:\Docs\Book.pdf", 7).expect("first write");
+        assert_eq!(saved_page_index(Some(&raw), r"C:\Docs\Book.pdf"), Some(7));
+        // The same file typed with forward slashes or different case hits the same entry.
+        assert_eq!(saved_page_index(Some(&raw), "c:/docs/BOOK.PDF"), Some(7));
+        assert_eq!(saved_page_index(Some(&raw), r"C:\Docs\Other.pdf"), None);
+    }
+
+    #[test]
+    fn unchanged_page_is_not_rewritten() {
+        let raw = with_saved_page_index(None, r"C:\Docs\Book.pdf", 7).unwrap();
+        assert_eq!(
+            with_saved_page_index(Some(&raw), r"C:\Docs\Book.pdf", 7),
+            None
+        );
+        let next = with_saved_page_index(Some(&raw), r"C:\Docs\Book.pdf", 8).unwrap();
+        assert_eq!(saved_page_index(Some(&next), r"C:\Docs\Book.pdf"), Some(8));
+    }
+
+    #[test]
+    fn multiple_documents_keep_separate_pages() {
+        let a = with_saved_page_index(None, r"C:\Docs\A.pdf", 2).unwrap();
+        let b = with_saved_page_index(Some(&a), r"C:\Docs\B.pdf", 9).unwrap();
+        assert_eq!(saved_page_index(Some(&b), r"C:\Docs\A.pdf"), Some(2));
+        assert_eq!(saved_page_index(Some(&b), r"C:\Docs\B.pdf"), Some(9));
+    }
+
+    #[test]
+    fn restored_page_is_clamped_and_handles_missing_or_bad_data() {
+        let raw = with_saved_page_index(None, r"C:\Docs\Book.pdf", 50).unwrap();
+        assert_eq!(restored_page_index(Some(&raw), r"C:\Docs\Book.pdf", 10), 9);
+        assert_eq!(restored_page_index(Some(&raw), r"C:\Docs\Book.pdf", 0), 0);
+        assert_eq!(restored_page_index(None, r"C:\Docs\Book.pdf", 10), 0);
+        assert_eq!(
+            restored_page_index(Some("not json"), r"C:\Docs\Book.pdf", 10),
+            0
+        );
+        assert_eq!(restored_page_index(Some(&raw), r"C:\Docs\New.pdf", 10), 0);
     }
 }
 

@@ -27,7 +27,7 @@ const AUTO_UPDATE_KEY: &str = "paperbat.autocheck_updates.v1";
 fn load_auto_update() -> bool {
     matches!(storage_get(AUTO_UPDATE_KEY).as_deref(), Some("true"))
 }
-fn normalize_path_key(path: &str) -> String {
+pub(crate) fn normalize_path_key(path: &str) -> String {
     let trimmed = path.trim();
     if trimmed.len() >= 2 && trimmed.as_bytes()[1] == b':' {
         trimmed.replace('/', "\\").to_ascii_lowercase()
