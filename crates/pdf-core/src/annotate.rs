@@ -1,4 +1,6 @@
+use crate::edit_in_place::mat_point;
 use crate::page::{begin_overlay, displayed_size, winansi};
+use crate::pro_tools::encode_pdf_text_string;
 use crate::{NormalizedRect, PdfError, Result};
 use lopdf::{Document, Object, ObjectId, content::Operation, dictionary};
 use serde::{Deserialize, Serialize};
@@ -50,11 +52,31 @@ fn ensure_helvetica_font(doc: &mut Document, page_id: ObjectId, bold: bool) -> R
 }
 
 fn ensure_alpha_extgstate(doc: &mut Document, page_id: ObjectId, alpha: f32) -> Result<String> {
-    let gs_id = doc.add_object(dictionary! {
+    ensure_extgstate(doc, page_id, alpha, false)
+}
+
+/// ExtGState for translucent marker fills. `/BM /Multiply` tints the paper like a highlighter
+/// while dark text underneath keeps its colour (multiplying by black leaves black), instead of
+/// a normal-blend overlay washing the glyphs out to a pale tint.
+fn ensure_marker_extgstate(doc: &mut Document, page_id: ObjectId, alpha: f32) -> Result<String> {
+    ensure_extgstate(doc, page_id, alpha, true)
+}
+
+fn ensure_extgstate(
+    doc: &mut Document,
+    page_id: ObjectId,
+    alpha: f32,
+    multiply: bool,
+) -> Result<String> {
+    let mut gs_dict = dictionary! {
         "Type" => "ExtGState",
         "ca" => alpha.clamp(0.05, 1.0),
         "CA" => alpha.clamp(0.05, 1.0),
-    });
+    };
+    if multiply {
+        gs_dict.set("BM", Object::Name(b"Multiply".to_vec()));
+    }
+    let gs_id = doc.add_object(gs_dict);
     let gs_key = format!("PBGS{}", gs_id.0);
     ensure_resource_entry(doc, page_id, b"ExtGState", gs_key.as_bytes(), gs_id)?;
     Ok(gs_key)
@@ -330,7 +352,7 @@ pub fn add_highlight_rect(
         });
     };
 
-    let gs_name = ensure_alpha_extgstate(&mut doc, page_id, 0.35)?;
+    let gs_name = ensure_marker_extgstate(&mut doc, page_id, 0.35)?;
     let (page_w, page_h) = displayed_size(&doc, page_id);
     let w_pt = rect.width.clamp(0.005, 1.0) * page_w;
     let h_pt = rect.height.clamp(0.005, 1.0) * page_h;
@@ -338,28 +360,11 @@ pub fn add_highlight_rect(
     let y_pt = (page_h - (rect.y.clamp(0.0, 1.0) * page_h) - h_pt).max(0.0);
     let c = color.clamp();
 
-    let mut content = begin_overlay(&doc, page_id)?;
-    content.operations.push(Operation::new(
-        "gs",
-        vec![Object::Name(gs_name.into_bytes())],
-    ));
-    content.operations.push(Operation::new(
-        "rg",
-        vec![c.r.into(), c.g.into(), c.b.into()],
-    ));
-    content.operations.push(Operation::new(
-        "re",
-        vec![x_pt.into(), y_pt.into(), w_pt.into(), h_pt.into()],
-    ));
-    content.operations.push(Operation::new("f", vec![]));
-    content.operations.push(Operation::new("Q", vec![]));
-
-    doc.change_page_content(page_id, content.encode()?)?;
-
-    // Register a lightweight /Highlight annotation entry so the document Comments list can focus it.
+    // Register a lightweight /Highlight annotation entry so the document Comments list can
+    // focus it — and remove the fill again later through its `/PBHlId` tag.
     let to_user = crate::page::displayed_to_user(&doc, page_id);
-    let (ux0, uy0) = crate::edit_in_place::mat_point(to_user, x_pt, y_pt);
-    let (ux1, uy1) = crate::edit_in_place::mat_point(to_user, x_pt + w_pt, y_pt + h_pt);
+    let (ux0, uy0) = mat_point(to_user, x_pt, y_pt);
+    let (ux1, uy1) = mat_point(to_user, x_pt + w_pt, y_pt + h_pt);
     let annot_id = doc.add_object(dictionary! {
         "Type" => "Annot",
         "Subtype" => "Highlight",
@@ -367,6 +372,65 @@ pub fn add_highlight_rect(
         "C" => vec![c.r.into(), c.g.into(), c.b.into()],
         "F" => 4i64,
     });
+    let marker_tag = attach_highlight_marker(&mut doc, annot_id);
+
+    let mut content = begin_overlay(&doc, page_id)?;
+    let ops = &mut content.operations;
+    begin_highlight_marker(ops, &marker_tag);
+    ops.push(Operation::new(
+        "gs",
+        vec![Object::Name(gs_name.into_bytes())],
+    ));
+    ops.push(Operation::new(
+        "rg",
+        vec![c.r.into(), c.g.into(), c.b.into()],
+    ));
+    ops.push(Operation::new(
+        "re",
+        vec![x_pt.into(), y_pt.into(), w_pt.into(), h_pt.into()],
+    ));
+    ops.push(Operation::new("f", vec![]));
+    ops.push(Operation::new("EMC", vec![]));
+    ops.push(Operation::new("Q", vec![]));
+
+    doc.change_page_content(page_id, content.encode()?)?;
+    push_page_annotation(&mut doc, page_id, annot_id);
+
+    crate::save_doc_atomic(&mut doc, output)?;
+    Ok(())
+}
+
+/// Marked-content tag name wrapping each burned-in highlight fill. The annotation's `/PBHlId`
+/// carries the same unique tag, so `delete_annotation` can find and strip the fill's operators
+/// even in a later session after the file has been saved and reopened.
+pub(crate) const HIGHLIGHT_MARKER_TAG: &[u8] = b"PBHl";
+
+/// Stamp a fresh `/PBHlId` (derived from the annotation's object number, unique per document)
+/// onto `annot_id` and return it as the marked-content tag for the highlight fill.
+fn attach_highlight_marker(doc: &mut Document, annot_id: ObjectId) -> String {
+    let tag = format!("PBHl-{}x{}", annot_id.0, annot_id.1);
+    if let Ok(dict) = doc.get_object_mut(annot_id).and_then(Object::as_dict_mut) {
+        dict.set("PBHlId", lopdf::text_string(&tag));
+    }
+    tag
+}
+
+/// Open the marked-content block that wraps a highlight's fill operators.
+fn begin_highlight_marker(ops: &mut Vec<Operation>, tag: &str) {
+    ops.push(Operation::new(
+        "BDC",
+        vec![
+            Object::Name(HIGHLIGHT_MARKER_TAG.to_vec()),
+            Object::Dictionary(dictionary! {
+                "Id" => lopdf::text_string(tag),
+            }),
+        ],
+    ));
+}
+
+/// Append a reference to a newly created annotation object to the page's `/Annots` array,
+/// whether it is stored inline or behind an indirect reference.
+fn push_page_annotation(doc: &mut Document, page_id: ObjectId, annot_id: ObjectId) {
     let (mut annots, annots_ref) = match doc
         .get_object(page_id)
         .ok()
@@ -390,6 +454,208 @@ pub fn add_highlight_rect(
     } else if let Ok(pd) = doc.get_object_mut(page_id).and_then(Object::as_dict_mut) {
         pd.set("Annots", Object::Array(annots));
     }
+}
+
+/// Opacity of the marker fill applied by [`add_text_highlight`], shared with the annotation.
+const TEXT_HIGHLIGHT_ALPHA: f32 = 0.38;
+
+/// Merge selection rectangles that belong to the same text line into single line runs.
+///
+/// A wrapped text selection arrives as one rectangle per line fragment. Fragments that share a
+/// line (vertical overlap over half their height and similar height) and sit next to each other
+/// (horizontal gap at most 1% of the page width) are joined, so each line is filled once and
+/// stored as one annotation quad. Rectangles are clamped to the page and empty ones dropped.
+fn merge_line_rects(rects: &[NormalizedRect]) -> Vec<NormalizedRect> {
+    let mut clean: Vec<NormalizedRect> = rects
+        .iter()
+        .filter_map(|r| {
+            if !(r.x.is_finite() && r.y.is_finite() && r.width.is_finite() && r.height.is_finite())
+            {
+                return None;
+            }
+            let x0 = r.x.clamp(0.0, 1.0);
+            let y0 = r.y.clamp(0.0, 1.0);
+            let x1 = (r.x + r.width).clamp(0.0, 1.0);
+            let y1 = (r.y + r.height).clamp(0.0, 1.0);
+            (x1 - x0 > 1e-4 && y1 - y0 > 1e-4).then_some(NormalizedRect {
+                x: x0,
+                y: y0,
+                width: x1 - x0,
+                height: y1 - y0,
+            })
+        })
+        .collect();
+    clean.sort_by(|a, b| a.y.total_cmp(&b.y).then_with(|| a.x.total_cmp(&b.x)));
+    let mut merged: Vec<NormalizedRect> = Vec::with_capacity(clean.len());
+    for r in clean {
+        let same_line = merged.iter_mut().find(|m| {
+            let overlap = (m.y + m.height).min(r.y + r.height) - m.y.max(r.y);
+            let similar_height = (m.height - r.height).abs() <= 0.5 * m.height.max(r.height);
+            let gap = (r.x - (m.x + m.width)).max(m.x - (r.x + r.width));
+            overlap > 0.5 * m.height.min(r.height) && similar_height && gap <= 0.01
+        });
+        if let Some(m) = same_line {
+            let right = (m.x + m.width).max(r.x + r.width);
+            let bottom = (m.y + m.height).max(r.y + r.height);
+            m.x = m.x.min(r.x);
+            m.y = m.y.min(r.y);
+            m.width = right - m.x;
+            m.height = bottom - m.y;
+        } else {
+            merged.push(r);
+        }
+    }
+    merged
+}
+
+/// Order the four corners of one highlight rectangle as a PDF `/QuadPoints` quad:
+/// upper-left, upper-right, lower-left, lower-right in default user space (y up), which is
+/// independent of the page's `/Rotate` value. Returns `(ux0, uy0, ux1, uy1, [8 points])`.
+#[allow(clippy::type_complexity)]
+fn highlight_quad(
+    to_user: [f32; 6],
+    x_pt: f32,
+    y_pt: f32,
+    w_pt: f32,
+    h_pt: f32,
+) -> (f32, f32, f32, f32, [(f32, f32); 4]) {
+    let mut pts = [
+        mat_point(to_user, x_pt, y_pt + h_pt),
+        mat_point(to_user, x_pt + w_pt, y_pt + h_pt),
+        mat_point(to_user, x_pt, y_pt),
+        mat_point(to_user, x_pt + w_pt, y_pt),
+    ];
+    // Top edge first (descending y), left before right on exact ties.
+    pts.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.total_cmp(&b.0)));
+    let (ul, ur) = if pts[0].0 <= pts[1].0 {
+        (pts[0], pts[1])
+    } else {
+        (pts[1], pts[0])
+    };
+    let (ll, lr) = if pts[2].0 <= pts[3].0 {
+        (pts[2], pts[3])
+    } else {
+        (pts[3], pts[2])
+    };
+    let min_x = ul.0.min(ur.0).min(ll.0).min(lr.0);
+    let max_x = ul.0.max(ur.0).max(ll.0).max(lr.0);
+    let min_y = ul.1.min(ur.1).min(ll.1).min(lr.1);
+    let max_y = ul.1.max(ur.1).max(ll.1).max(lr.1);
+    (min_x, min_y, max_x, max_y, [ul, ur, ll, lr])
+}
+
+/// Highlight selected text with a translucent marker fill that follows the selected lines.
+///
+/// `rects` are normalized top-left rectangles (one per selected line or line fragment, as
+/// produced by the text selection layer), so the marker follows the words of a passage instead
+/// of boxing a rectangular region over neighbouring lines. The fill is written into the page
+/// content (so every viewer, including Paperbat's own renderer, shows it) and a standard
+/// `/Highlight` text-markup annotation with `/QuadPoints` and the selected `text` as `/Contents`
+/// is registered for other PDF tools and for the Comments list.
+pub fn add_text_highlight(
+    input: &Path,
+    page_1based: u32,
+    rects: &[NormalizedRect],
+    color: RgbColor,
+    text: &str,
+    output: &Path,
+) -> Result<()> {
+    let merged = merge_line_rects(rects);
+    if merged.is_empty() {
+        return Err(PdfError::InvalidInput(
+            "No text selection to highlight".into(),
+        ));
+    }
+    let mut doc = crate::load::document(input)?;
+    let pages = doc.get_pages();
+    let total = pages.len() as u32;
+    let Some(&page_id) = pages.get(&page_1based) else {
+        return Err(PdfError::PageOutOfRange {
+            page: page_1based,
+            total,
+        });
+    };
+
+    let gs_name = ensure_marker_extgstate(&mut doc, page_id, TEXT_HIGHLIGHT_ALPHA)?;
+    let (page_w, page_h) = displayed_size(&doc, page_id);
+    let c = color.clamp();
+
+    // Displayed-space rectangles (points, y up) used for both the fill and the annotation.
+    let line_rects: Vec<(f32, f32, f32, f32)> = merged
+        .iter()
+        .map(|r| {
+            let w_pt = r.width * page_w;
+            let h_pt = r.height * page_h;
+            let x_pt = (r.x * page_w).min((page_w - w_pt).max(0.0));
+            let y_pt = (page_h - (r.y * page_h) - h_pt).max(0.0);
+            (x_pt, y_pt, w_pt, h_pt)
+        })
+        .collect();
+
+    let to_user = crate::page::displayed_to_user(&doc, page_id);
+    let (mut min_x, mut min_y) = (f32::MAX, f32::MAX);
+    let (mut max_x, mut max_y) = (f32::MIN, f32::MIN);
+    let mut quad_points: Vec<Object> = Vec::with_capacity(line_rects.len() * 8);
+    for &(x_pt, y_pt, w_pt, h_pt) in &line_rects {
+        let (qx0, qy0, qx1, qy1, quad) = highlight_quad(to_user, x_pt, y_pt, w_pt, h_pt);
+        min_x = min_x.min(qx0);
+        min_y = min_y.min(qy0);
+        max_x = max_x.max(qx1);
+        max_y = max_y.max(qy1);
+        for (px, py) in quad {
+            quad_points.push(px.into());
+            quad_points.push(py.into());
+        }
+    }
+
+    let mut annot = dictionary! {
+        "Type" => "Annot",
+        "Subtype" => "Highlight",
+        "Rect" => vec![min_x.into(), min_y.into(), max_x.into(), max_y.into()],
+        "QuadPoints" => quad_points,
+        "C" => vec![c.r.into(), c.g.into(), c.b.into()],
+        "CA" => TEXT_HIGHLIGHT_ALPHA,
+        "F" => 4i64,
+        "T" => encode_pdf_text_string("Paperbat User"),
+    };
+    // A plain text highlight carries the highlighted words in /Contents for other PDF tools;
+    // this private flag tells Paperbat's own Comments list to treat it as a marker rather than
+    // as a comment thread.
+    annot.set("PBTextMarkup", Object::Boolean(true));
+    let quote = text.trim();
+    if !quote.is_empty() {
+        annot.set("Contents", encode_pdf_text_string(quote));
+    }
+    let annot_id = doc.add_object(annot);
+    let marker_tag = attach_highlight_marker(&mut doc, annot_id);
+
+    let mut content = begin_overlay(&doc, page_id)?;
+    let ops = &mut content.operations;
+    // The fill is wrapped in a tagged marked-content block (/PBHl with /PBHlId) so removing the
+    // annotation later also strips exactly this fill from the page content.
+    begin_highlight_marker(ops, &marker_tag);
+    ops.push(Operation::new("q", vec![]));
+    ops.push(Operation::new(
+        "gs",
+        vec![Object::Name(gs_name.into_bytes())],
+    ));
+    ops.push(Operation::new(
+        "rg",
+        vec![c.r.into(), c.g.into(), c.b.into()],
+    ));
+    for &(x_pt, y_pt, w_pt, h_pt) in &line_rects {
+        ops.push(Operation::new(
+            "re",
+            vec![x_pt.into(), y_pt.into(), w_pt.into(), h_pt.into()],
+        ));
+    }
+    // One fill for all lines of the selection; the extra q/Q keeps the alpha state local.
+    ops.push(Operation::new("f", vec![]));
+    ops.push(Operation::new("Q", vec![]));
+    ops.push(Operation::new("EMC", vec![]));
+    ops.push(Operation::new("Q", vec![]));
+    doc.change_page_content(page_id, content.encode()?)?;
+    push_page_annotation(&mut doc, page_id, annot_id);
 
     crate::save_doc_atomic(&mut doc, output)?;
     Ok(())

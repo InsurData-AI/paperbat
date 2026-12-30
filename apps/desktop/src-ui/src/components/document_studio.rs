@@ -165,6 +165,15 @@ enum EditDock {
 
 const HIGHLIGHT_SWATCHES: &[&str] = &["#fef08a", "#bbf7d0", "#bae6fd", "#fbcfe8", "#fed7aa"];
 
+/// Locale key and English fallback for the color name of each swatch in `HIGHLIGHT_SWATCHES`.
+const HIGHLIGHT_SWATCH_NAMES: &[(&str, &str)] = &[
+    ("color.yellow", "Yellow"),
+    ("color.green", "Green"),
+    ("color.blue", "Blue"),
+    ("color.pink", "Pink"),
+    ("color.orange", "Orange"),
+];
+
 const WORD_FONT_SIZES: &[f32] = &[
     6.0, 7.0, 8.0, 9.0, 10.0, 10.5, 11.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0, 24.0, 26.0, 28.0,
     36.0, 48.0, 72.0, 96.0, 120.0, 144.0,
@@ -978,6 +987,230 @@ fn copy_to_clipboard(text: &str) -> bool {
     false
 }
 
+/// A pending text-selection highlight shown in the floating marker palette (Select mode).
+#[derive(Debug, Clone, PartialEq)]
+struct TextSelectionPopover {
+    /// One rectangle per selected line (or line fragment), in normalized page coordinates.
+    rects: Vec<NormalizedRect>,
+    /// Selected words, one line per text-layer span; stored as the annotation's quoted text.
+    text: String,
+    /// Normalized anchor for the palette: top-center of the selection, or its bottom (`below`).
+    anchor_x: f32,
+    anchor_y: f32,
+    /// True when the selection starts too close to the page top to fit the palette above it.
+    below: bool,
+}
+
+/// Convert viewport-space selection rectangles (`left, top, width, height` as returned by
+/// `Range::getClientRects`) into normalized page rectangles for the page stage with bounding
+/// box `stage = (left, top, width, height)`. Rectangles are clamped to the page; slivers under
+/// one CSS pixel and rectangles entirely outside the page are dropped.
+fn normalize_selection_rects(
+    rects: &[(f64, f64, f64, f64)],
+    stage: (f64, f64, f64, f64),
+) -> Vec<NormalizedRect> {
+    let (stage_left, stage_top, stage_w, stage_h) = stage;
+    if stage_w <= 0.0 || stage_h <= 0.0 {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for &(left, top, width, height) in rects {
+        if !(left.is_finite() && top.is_finite() && width.is_finite() && height.is_finite()) {
+            continue;
+        }
+        let x0 = ((left - stage_left) / stage_w).clamp(0.0, 1.0);
+        let y0 = ((top - stage_top) / stage_h).clamp(0.0, 1.0);
+        let x1 = ((left + width - stage_left) / stage_w).clamp(0.0, 1.0);
+        let y1 = ((top + height - stage_top) / stage_h).clamp(0.0, 1.0);
+        if (x1 - x0) * stage_w >= 1.0 && (y1 - y0) * stage_h >= 1.0 {
+            out.push(NormalizedRect {
+                x: x0 as f32,
+                y: y0 as f32,
+                width: (x1 - x0) as f32,
+                height: (y1 - y0) as f32,
+            });
+        }
+    }
+    out
+}
+
+/// Pick the palette anchor for a selection: centered on the topmost selected line, or under
+/// the selection when it starts within the top 8% of the page (where a palette placed above
+/// would be clipped by the top of the page). Returns `(anchor_x, anchor_y, below)`.
+fn selection_popover_anchor(rects: &[NormalizedRect]) -> (f32, f32, bool) {
+    let mut top_rect: Option<&NormalizedRect> = None;
+    let mut max_bottom = 0.0_f32;
+    for r in rects {
+        max_bottom = max_bottom.max(r.y + r.height);
+        if top_rect.is_none_or(|t| r.y < t.y) {
+            top_rect = Some(r);
+        }
+    }
+    let Some(t) = top_rect else {
+        return (0.5, 0.5, false);
+    };
+    let anchor_x = (t.x + t.width * 0.5).clamp(0.10, 0.90);
+    if t.y < 0.08 {
+        (anchor_x, max_bottom.min(1.0), true)
+    } else {
+        (anchor_x, t.y, false)
+    }
+}
+
+/// Call `toString()` on a DOM object (Range, Selection, …) — `to_string` is not bound in
+/// web-sys for these types, and for a Range it returns the selected text.
+fn js_to_display_string(obj: &JsValue) -> String {
+    js_sys::Reflect::get(obj, &JsValue::from_str("toString"))
+        .ok()
+        .and_then(|f| f.dyn_into::<js_sys::Function>().ok())
+        .and_then(|f| f.call0(obj).ok())
+        .and_then(|v| v.as_string())
+        .unwrap_or_default()
+}
+
+/// Selected words of each text-layer span (`<div class="pdf-text-span">` holds one text line),
+/// newline-joined so wrapped selections keep their line breaks. Falls back to the raw range
+/// text when the spans cannot be intersected.
+fn selected_quote_lines(
+    doc: &web_sys::Document,
+    layer: &web_sys::Element,
+    range: &web_sys::Range,
+) -> String {
+    // `Range::compareBoundaryPoints(how, other)` compares, in the browser's (confusing)
+    // numbering: 0 = this.start vs other.start, 2 = this.end vs other.end,
+    // 3 (END_TO_START) = this.start vs other.end. Negative means "this comes first".
+    const START_TO_START: u16 = 0;
+    const END_TO_END: u16 = 2;
+    const START_VS_OTHER_END: u16 = 3;
+    let mut lines: Vec<String> = Vec::new();
+    if let Ok(spans) = layer.query_selector_all(".pdf-text-span") {
+        for i in 0..spans.length() {
+            let Some(span) = spans.item(i) else { continue };
+            let Ok(span_range) = doc.create_range() else {
+                continue;
+            };
+            if span_range.select_node_contents(&span).is_err() {
+                continue;
+            }
+            // Skip spans that start at/after the selection end, or end at/before its start.
+            if span_range
+                .compare_boundary_points(START_VS_OTHER_END, range)
+                .unwrap_or(0)
+                >= 0
+                || range
+                    .compare_boundary_points(START_VS_OTHER_END, &span_range)
+                    .unwrap_or(0)
+                    >= 0
+            {
+                continue;
+            }
+            let Ok(inter) = doc.create_range() else {
+                continue;
+            };
+            let start = if range
+                .compare_boundary_points(START_TO_START, &span_range)
+                .unwrap_or(1)
+                >= 0
+            {
+                range.start_container().ok().zip(range.start_offset().ok())
+            } else {
+                span_range
+                    .start_container()
+                    .ok()
+                    .zip(span_range.start_offset().ok())
+            };
+            let end = if range
+                .compare_boundary_points(END_TO_END, &span_range)
+                .unwrap_or(-1)
+                <= 0
+            {
+                range.end_container().ok().zip(range.end_offset().ok())
+            } else {
+                span_range
+                    .end_container()
+                    .ok()
+                    .zip(span_range.end_offset().ok())
+            };
+            let (Some((start_node, start_offset)), Some((end_node, end_offset))) = (start, end)
+            else {
+                continue;
+            };
+            if inter.set_start(&start_node, start_offset).is_err()
+                || inter.set_end(&end_node, end_offset).is_err()
+            {
+                continue;
+            }
+            let piece = js_to_display_string(&JsValue::from(inter));
+            if !piece.is_empty() {
+                lines.push(piece);
+            }
+        }
+    }
+    if lines.is_empty() {
+        return js_to_display_string(&JsValue::from(range.clone()));
+    }
+    lines.join("\n")
+}
+
+/// Turn the live browser text selection into a pending highlight when it lies inside the
+/// active page's text layer; `None` when the selection is collapsed or lives elsewhere.
+fn read_text_selection_popover(
+    layer: &web_sys::Element,
+    stage: &web_sys::Element,
+) -> Option<TextSelectionPopover> {
+    let win = web_sys::window()?;
+    let doc = win.document()?;
+    let sel = win.get_selection().ok().flatten()?;
+    if sel.is_collapsed() || sel.range_count() == 0 {
+        return None;
+    }
+    let range = sel.get_range_at(0).ok()?;
+    let start_in_layer = range
+        .start_container()
+        .ok()
+        .is_some_and(|n| layer.contains(Some(&n)));
+    let end_in_layer = range
+        .end_container()
+        .ok()
+        .is_some_and(|n| layer.contains(Some(&n)));
+    if !(start_in_layer && end_in_layer) {
+        return None;
+    }
+    let stage_rect = stage.get_bounding_client_rect();
+    let stage_box = (
+        stage_rect.left(),
+        stage_rect.top(),
+        stage_rect.width(),
+        stage_rect.height(),
+    );
+    if stage_box.2 <= 0.0 || stage_box.3 <= 0.0 {
+        return None;
+    }
+    let mut raw: Vec<(f64, f64, f64, f64)> = Vec::new();
+    if let Some(list) = range.get_client_rects() {
+        for i in 0..list.length() {
+            if let Some(r) = list.item(i) {
+                raw.push((r.left(), r.top(), r.width(), r.height()));
+            }
+        }
+    }
+    let mut rects = normalize_selection_rects(&raw, stage_box);
+    if rects.is_empty() {
+        return None;
+    }
+    // Rect order follows the DOM, not the page; read top-to-bottom, then left-to-right.
+    rects.sort_by(|a, b| a.y.total_cmp(&b.y).then_with(|| a.x.total_cmp(&b.x)));
+    let (anchor_x, anchor_y, below) = selection_popover_anchor(&rects);
+    let text = selected_quote_lines(&doc, layer, &range);
+    Some(TextSelectionPopover {
+        rects,
+        text,
+        anchor_x,
+        anchor_y,
+        below,
+    })
+}
+
 #[component]
 pub fn DocumentStudio(
     tab: Signal<OpenTab>,
@@ -1113,6 +1346,13 @@ pub fn DocumentStudio(
     let (text_size, set_text_size) = signal::<f32>(11.0);
     let text_drag = StoredValue::new(None::<(i32, i32, f32, f32)>);
     let note_drag = StoredValue::new(None::<(i32, i32, f32, f32)>);
+
+    // Text-selection highlight: floating marker palette state and last-used marker colors
+    // (text selection highlight + region highlight tool share the same swatch palette).
+    let (selection_popover, set_selection_popover) = signal::<Option<TextSelectionPopover>>(None);
+    let (marker_hex, set_marker_hex) = signal(HIGHLIGHT_SWATCHES[0].to_string());
+    let (region_highlight_hex, set_region_highlight_hex) =
+        signal(HIGHLIGHT_SWATCHES[0].to_string());
 
     // Native print dialog state
     let (print_modal_open, set_print_modal_open) = signal(false);
@@ -1542,6 +1782,12 @@ pub fn DocumentStudio(
         let page = annot.page;
         let annot_index = annot.annot_index;
         let id = annot.id.clone();
+        // Highlights delete their tagged fill from the page content too, not just a comment.
+        let deleted_msg = if annot.subtype == "Highlight" {
+            i18n.t("studio.comments.highlight_removed", "Removed highlight")
+        } else {
+            i18n.t("studio.comments.deleted", "Deleted comment")
+        };
         set_busy.set(true);
         wasm_bindgen_futures::spawn_local(async move {
             match tauri_api::create_temp_output("annot_del").await {
@@ -1551,10 +1797,7 @@ pub fn DocumentStudio(
                             if focused_annot_id.get_untracked().as_deref() == Some(id.as_str()) {
                                 set_focused_annot_id.try_set(None);
                             }
-                            on_apply_edit.run((
-                                out,
-                                i18n.t("studio.comments.deleted", "Deleted comment"),
-                            ));
+                            on_apply_edit.run((out, deleted_msg));
                         }
                         Err(err) => on_status.run((StatusKind::Err, err)),
                     }
@@ -1862,6 +2105,7 @@ pub fn DocumentStudio(
         set_quick_mode.set(mode);
         set_selected_text_block.set(None);
         set_selected_image_block.set(None);
+        set_selection_popover.set(None);
         match mode {
             QuickMode::Comment => {
                 set_left_open.set(true);
@@ -1890,6 +2134,75 @@ pub fn DocumentStudio(
             QuickMode::Draw => set_ink_strokes.set(Vec::new()),
             _ => {}
         }
+    };
+
+    // Re-read the browser text selection after the mouse is released in Select mode so the
+    // floating marker palette offers to highlight exactly the selected words.
+    let refresh_text_selection = move || {
+        let next = if quick_mode.get_untracked() == QuickMode::Select
+            && current_rotate_delta.get_untracked() == 0
+            && editable_content.with_untracked(Option::is_some)
+        {
+            let layer = web_sys::window()
+                .and_then(|w| w.document())
+                .and_then(|d| d.query_selector(".pdf-text-layer").ok().flatten());
+            let stage = active_stage_el(active_index.get_untracked());
+            match (layer, stage) {
+                (Some(layer), Some(stage)) => read_text_selection_popover(&layer, &stage),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        // Skip unchanged updates so stray mouseups do not rebuild the palette DOM (which
+        // would replace a swatch button between its mousedown and click).
+        if selection_popover.with_untracked(|cur| *cur == next) {
+            return;
+        }
+        set_selection_popover.set(next);
+    };
+
+    // Drop the native blue selection (if any) and close the palette.
+    let dismiss_text_selection = move || {
+        set_selection_popover.set(None);
+        if let Some(sel) = web_sys::window().and_then(|w| w.get_selection().ok().flatten()) {
+            let _ = sel.remove_all_ranges();
+        }
+    };
+
+    // Apply a marker highlight to the words described by the pending text selection.
+    let apply_text_highlight = move |hex: String| {
+        let Some(pop) = selection_popover.get_untracked() else {
+            return;
+        };
+        if busy.get_untracked() {
+            return;
+        }
+        let Some(color) = hex_to_rgb(&hex) else {
+            return;
+        };
+        set_marker_hex.set(hex);
+        dismiss_text_selection();
+        let path = tab.with_untracked(|t| t.meta.file_path.clone());
+        let page = current_source_page.get_untracked();
+        set_busy.set(true);
+        wasm_bindgen_futures::spawn_local(async move {
+            let res = async {
+                let out = tauri_api::create_temp_output("text_highlight").await?;
+                tauri_api::add_text_highlight(&path, page, &pop.rects, color, &pop.text, &out)
+                    .await?;
+                Ok::<String, String>(out)
+            }
+            .await;
+            match res {
+                Ok(out) => on_apply_edit.run((
+                    out,
+                    i18n.t("studio.text_highlight.applied", "Highlighted selected text"),
+                )),
+                Err(err) => on_status.run((StatusKind::Err, err)),
+            }
+            set_busy.try_set(false);
+        });
     };
 
     // Helper: rotate a page in the local page list
@@ -2040,6 +2353,7 @@ pub fn DocumentStudio(
             set_editable_content.set(None);
             set_selected_text_block.set(None);
             set_selected_image_block.set(None);
+            set_selection_popover.set(None);
             set_edit_block_pos_override.set(None);
             set_popover_offset.set((0.0, 0.0));
             set_split_spec.set(format!("1-{}", page_count.clamp(1, 2)));
@@ -2418,6 +2732,7 @@ pub fn DocumentStudio(
         inspect_gen.set_value(my_gen);
         set_selected_text_block.set(None);
         set_selected_image_block.set(None);
+        set_selection_popover.set(None);
 
         wasm_bindgen_futures::spawn_local(async move {
             match tauri_api::inspect_page_elements(&path, page_num).await {
@@ -2949,6 +3264,11 @@ pub fn DocumentStudio(
                     set_print_modal_open.set(false);
                     return;
                 }
+                // Esc first closes the text-selection highlight palette and drops the selection.
+                if selection_popover.get_untracked().is_some() {
+                    dismiss_text_selection();
+                    return;
+                }
                 set_quick_mode.set(QuickMode::Select);
                 set_selected_text_block.set(None);
                 set_selected_image_block.set(None);
@@ -3051,13 +3371,39 @@ pub fn DocumentStudio(
                 "h" | "H" => set_quick_mode.set(QuickMode::Hand),
                 "e" | "E" => activate_mode(QuickMode::EditContent),
                 "s" | "S" => activate_mode(QuickMode::Comment),
-                "u" | "U" => activate_mode(QuickMode::Highlight),
+                // U highlights the selected words when there is a text selection; otherwise
+                // it arms the region highlight box.
+                "u" | "U" => {
+                    if quick_mode.get_untracked() == QuickMode::Select
+                        && selection_popover.with_untracked(Option::is_some)
+                    {
+                        apply_text_highlight(marker_hex.get_untracked());
+                    } else {
+                        activate_mode(QuickMode::Highlight);
+                    }
+                }
                 "d" | "D" => activate_mode(QuickMode::Draw),
                 "t" | "T" => activate_mode(QuickMode::Text),
                 _ => {}
             }
         });
     on_cleanup(move || key_handle.remove());
+
+    // Release of any mouse button re-reads the text selection so the floating marker palette
+    // appears after selecting text and disappears once the selection is gone.
+    let selection_mouseup_handle =
+        window_event_listener(leptos::ev::mouseup, move |e: web_sys::MouseEvent| {
+            // Releases on the palette itself (pressing a swatch) leave the selection alone.
+            let on_palette = e
+                .target()
+                .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+                .and_then(|el| el.closest(".text-highlight-popover").ok().flatten())
+                .is_some();
+            if !on_palette {
+                refresh_text_selection();
+            }
+        });
+    on_cleanup(move || selection_mouseup_handle.remove());
 
     let dpr_handle = window_event_listener(leptos::ev::resize, move |_| {
         let next = viewer_dpr();
@@ -3401,7 +3747,10 @@ pub fn DocumentStudio(
                 }
                 drawing_box.set_value(Some((pt, overlay_rect.get_untracked())));
             }
-            QuickMode::CertSign | QuickMode::Select | QuickMode::Hand => {}
+            // Pressing on the page starts a new selection (or clears it): hide the palette
+            // until the button is released and the fresh selection has been read.
+            QuickMode::Select => set_selection_popover.set(None),
+            QuickMode::CertSign | QuickMode::Hand => {}
         }
     };
 
@@ -4294,6 +4643,11 @@ pub fn DocumentStudio(
         let strokes = ink_strokes.get_untracked();
         let icolor = ink_color.get_untracked().rgb;
         let preset = STAMP_PRESETS[stamp_index.get_untracked().min(STAMP_PRESETS.len() - 1)];
+        let region_hl = hex_to_rgb(&region_highlight_hex.get_untracked()).unwrap_or(RgbColor {
+            r: 1.0,
+            g: 0.88,
+            b: 0.15,
+        });
 
         set_busy.set(true);
         wasm_bindgen_futures::spawn_local(async move {
@@ -4368,18 +4722,7 @@ pub fn DocumentStudio(
                                 .await
                         }
                         QuickMode::Highlight => {
-                            tauri_api::add_highlight(
-                                &path,
-                                page,
-                                rect,
-                                RgbColor {
-                                    r: 1.0,
-                                    g: 0.88,
-                                    b: 0.15,
-                                },
-                                &out,
-                            )
-                            .await
+                            tauri_api::add_highlight(&path, page, rect, region_hl, &out).await
                         }
                         QuickMode::Redact => tauri_api::add_redact(&path, page, rect, &out).await,
                         QuickMode::Stamp => {
@@ -6408,6 +6751,10 @@ pub fn DocumentStudio(
                                                 };
                                                 let hex = rgb_to_hex(annot.color);
                                                 let annot_focus = annot.clone();
+                                                // Highlights can be removed again: delete_annotation
+                                                // also strips the tagged fill from the page content.
+                                                let can_remove = annot.subtype == "Highlight";
+                                                let annot_del = annot.clone();
                                                 view! {
                                                     <div
                                                         id=id_card
@@ -6425,6 +6772,24 @@ pub fn DocumentStudio(
                                                             <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{subtype}</span>
                                                         </div>
                                                         <span style="font-size:11px;color:var(--text-muted);flex-shrink:0">{format!("p.{page_num}")}</span>
+                                                        {can_remove.then(|| {
+                                                            let annot_del = annot_del.clone();
+                                                            view! {
+                                                                <button
+                                                                    type="button"
+                                                                    class="comment-icon-btn danger"
+                                                                    title=move || i18n.t("studio.comments.remove_highlight", "Remove highlight")
+                                                                    aria-label=move || i18n.t("studio.comments.remove_highlight", "Remove highlight")
+                                                                    disabled=move || busy.get()
+                                                                    on:click=move |ev: leptos::ev::MouseEvent| {
+                                                                        ev.stop_propagation();
+                                                                        delete_annot_item(annot_del.clone());
+                                                                    }
+                                                                >
+                                                                    {svg_icon(IC_TRASH, 12, "currentColor")}
+                                                                </button>
+                                                            }
+                                                        })}
                                                     </div>
                                                 }.into_any()
                                             }
@@ -6771,7 +7136,27 @@ pub fn DocumentStudio(
                                     </>
                                 }.into_any(),
                                 QuickMode::Highlight => view! {
-                                    <span>{move || i18n.t("studio.highlight_hint", "Click, drag or resize the yellow highlight box, then click Apply.")}</span>
+                                    <>
+                                        <span>{move || i18n.t("studio.highlight_hint", "Click, drag or resize the yellow highlight box, then click Apply.")}</span>
+                                        {HIGHLIGHT_SWATCHES.iter().copied().zip(HIGHLIGHT_SWATCH_NAMES.iter().copied()).map(|(hex, (key, fallback))| {
+                                            let hex_pick = hex.to_string();
+                                            let hex_active = hex.to_string();
+                                            let hex_css = hex.to_string();
+                                            view! {
+                                                <button
+                                                    type="button"
+                                                    class="wb-swatch"
+                                                    style=move || format!(
+                                                        "background:{hex_css};outline:{}",
+                                                        if region_highlight_hex.get().eq_ignore_ascii_case(&hex_active) { "2px solid var(--blue)" } else { "none" }
+                                                    )
+                                                    title=move || i18n.t(key, fallback)
+                                                    aria-label=move || i18n.t(key, fallback)
+                                                    on:click=move |_| set_region_highlight_hex.set(hex_pick.clone())
+                                                />
+                                            }
+                                        }).collect_view()}
+                                    </>
                                 }.into_any(),
                                 QuickMode::Redact => view! {
                                     <span style="color:var(--danger)">
@@ -7706,6 +8091,63 @@ pub fn DocumentStudio(
                                                     </Show>
                                                 </Show>
 
+                                                // Floating marker palette for the current text selection (Select mode)
+                                                <Show when=move || {
+                                                    is_active_page()
+                                                        && quick_mode.get() == QuickMode::Select
+                                                        && selection_popover.with(Option::is_some)
+                                                }>
+                                                    {move || {
+                                                        selection_popover.get().map(|pop| {
+                                                            let style = if pop.below {
+                                                                format!(
+                                                                    "left:{:.3}%;top:{:.3}%;transform:translate(-50%,10px);",
+                                                                    pop.anchor_x * 100.0,
+                                                                    pop.anchor_y * 100.0
+                                                                )
+                                                            } else {
+                                                                format!(
+                                                                    "left:{:.3}%;top:{:.3}%;transform:translate(-50%,calc(-100% - 8px));",
+                                                                    pop.anchor_x * 100.0,
+                                                                    pop.anchor_y * 100.0
+                                                                )
+                                                            };
+                                                            view! {
+                                                                <div
+                                                                    class="text-highlight-popover"
+                                                                    style=style
+                                                                    role="toolbar"
+                                                                    aria-label=move || i18n.t("editor.highlight", "Highlight")
+                                                                    // Keep the browser selection alive while a swatch is pressed.
+                                                                    on:mousedown=move |ev: leptos::ev::MouseEvent| ev.prevent_default()
+                                                                    on:pointerdown=move |ev: leptos::ev::PointerEvent| ev.stop_propagation()
+                                                                >
+                                                                    <span class="text-highlight-popover-title">
+                                                                        {move || i18n.t("editor.highlight", "Highlight")}
+                                                                    </span>
+                                                                    {HIGHLIGHT_SWATCHES.iter().copied().zip(HIGHLIGHT_SWATCH_NAMES.iter().copied()).map(|(hex, (key, fallback))| {
+                                                                        let hex_owned = hex.to_string();
+                                                                        let hex_css = hex.to_string();
+                                                                        view! {
+                                                                            <button
+                                                                                type="button"
+                                                                                class="wb-swatch"
+                                                                                style=format!("background:{hex_css}")
+                                                                                title=move || i18n.t(key, fallback)
+                                                                                aria-label=move || i18n.t(key, fallback)
+                                                                                on:click=move |ev: leptos::ev::MouseEvent| {
+                                                                                    ev.stop_propagation();
+                                                                                    apply_text_highlight(hex_owned.clone());
+                                                                                }
+                                                                            />
+                                                                        }
+                                                                    }).collect_view()}
+                                                                </div>
+                                                            }
+                                                        })
+                                                    }}
+                                                </Show>
+
                                                 // Document-wide comment & drawing markers with bidirectional focus
                                                 <div class="pdf-annot-layer">
                                                     {move || {
@@ -7767,6 +8209,9 @@ pub fn DocumentStudio(
                                                                 } else {
                                                                     annot.subtype.clone()
                                                                 };
+                                                                // Highlights are painted into the page content; their
+                                                                // marker box must not swallow text-selection drags.
+                                                                let passive = annot.subtype == "Highlight";
                                                                 let style_str = format!(
                                                                     "left:{:.3}%;top:{:.3}%;width:{:.3}%;height:{:.3}%;",
                                                                     annot.rect.x * 100.0,
@@ -7780,6 +8225,9 @@ pub fn DocumentStudio(
                                                                         class=move || {
                                                                             let is_focused = focused_annot_id.get().as_deref() == Some(id_cls.as_str());
                                                                             let mut c = String::from("pdf-annot-drawing");
+                                                                            if passive {
+                                                                                c.push_str(" pdf-annot-passive");
+                                                                            }
                                                                             if is_focused {
                                                                                 c.push_str(" pdf-annot-focused");
                                                                                 if blink {
@@ -9444,6 +9892,86 @@ pub fn DocumentStudio(
                 }
             })}
         </>
+    }
+}
+
+#[cfg(test)]
+mod text_highlight_selection_tests {
+    use super::{normalize_selection_rects, selection_popover_anchor};
+    use crate::tauri_api::NormalizedRect;
+
+    fn nr(x: f32, y: f32, width: f32, height: f32) -> NormalizedRect {
+        NormalizedRect {
+            x,
+            y,
+            width,
+            height,
+        }
+    }
+
+    #[test]
+    fn selection_rects_are_normalized_to_the_page_stage() {
+        // Stage at (100, 50) sized 400x800; selection from (300, 250) sized 100x20.
+        let out =
+            normalize_selection_rects(&[(300.0, 250.0, 100.0, 20.0)], (100.0, 50.0, 400.0, 800.0));
+        assert_eq!(out.len(), 1);
+        assert!((out[0].x - 0.5).abs() < 1e-6);
+        assert!((out[0].y - 0.25).abs() < 1e-6);
+        assert!((out[0].width - 0.25).abs() < 1e-6);
+        assert!((out[0].height - 0.025).abs() < 1e-6);
+    }
+
+    #[test]
+    fn selection_rects_are_clamped_and_slivers_dropped() {
+        let stage = (0.0, 0.0, 400.0, 800.0);
+        // A rect sticking out of the right/bottom edges is clamped to the page.
+        let out = normalize_selection_rects(&[(350.0, 780.0, 100.0, 40.0)], stage);
+        assert_eq!(out.len(), 1);
+        assert!((out[0].x + out[0].width - 1.0).abs() < 1e-6);
+        assert!((out[0].y + out[0].height - 1.0).abs() < 1e-6);
+        // Entirely outside the page, zero-sized, sub-pixel slivers and NaN vanish.
+        let dropped = normalize_selection_rects(
+            &[
+                (500.0, 10.0, 40.0, 20.0),
+                (10.0, 10.0, 0.0, 20.0),
+                (10.0, 10.0, 0.4, 20.0),
+                (f64::NAN, 0.0, 10.0, 10.0),
+            ],
+            stage,
+        );
+        assert!(
+            dropped.is_empty(),
+            "expected noise to be dropped, got {dropped:?}"
+        );
+        // A zero-size stage yields nothing instead of dividing by zero.
+        assert!(
+            normalize_selection_rects(&[(0.0, 0.0, 10.0, 10.0)], (0.0, 0.0, 0.0, 0.0)).is_empty()
+        );
+    }
+
+    #[test]
+    fn popover_anchor_sits_above_the_top_line_unless_it_would_clip() {
+        let lines = [nr(0.2, 0.30, 0.5, 0.03), nr(0.15, 0.36, 0.6, 0.03)];
+        let (ax, ay, below) = selection_popover_anchor(&lines);
+        assert!((ax - 0.45).abs() < 1e-6, "centered on the top line");
+        assert!((ay - 0.30).abs() < 1e-6, "anchored to the top line");
+        assert!(!below, "room above the selection keeps the palette on top");
+
+        // Near the top edge the palette flips below the last selected line and stays
+        // away from the page edge horizontally.
+        let top_lines = [nr(0.0, 0.02, 0.1, 0.03), nr(0.02, 0.07, 0.6, 0.03)];
+        let (ax, ay, below) = selection_popover_anchor(&top_lines);
+        assert!(below);
+        assert!(
+            (ay - 0.10).abs() < 1e-6,
+            "anchored to the bottom of the last line"
+        );
+        assert!(
+            (ax - 0.10).abs() < 1e-6,
+            "anchor x clamps away from the edge"
+        );
+
+        assert_eq!(selection_popover_anchor(&[]), (0.5, 0.5, false));
     }
 }
 

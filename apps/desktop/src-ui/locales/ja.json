@@ -1020,5 +1020,13 @@
   "print.sides_two_long": "両面（長辺）",
   "print.sides_two_short": "両面（短辺）",
   "settings.show_bottom_bar": "下部クイックバーを表示",
-  "settings.show_bottom_bar_hint": "ドキュメント表示の下部にあるクイック操作バー（クイック要約、PDF を編集、スタンプを追加、整理、比較）。非表示にしても、各操作はツールバーとサイドパネルから引き続き利用できます。"
+  "settings.show_bottom_bar_hint": "ドキュメント表示の下部にあるクイック操作バー（クイック要約、PDF を編集、スタンプを追加、整理、比較）。非表示にしても、各操作はツールバーとサイドパネルから引き続き利用できます。",
+  "color.yellow": "黄色",
+  "color.green": "緑",
+  "color.blue": "青",
+  "color.pink": "ピンク",
+  "color.orange": "オレンジ",
+  "studio.text_highlight.applied": "選択したテキストをハイライトしました",
+  "studio.comments.remove_highlight": "ハイライトを削除",
+  "studio.comments.highlight_removed": "ハイライトを削除しました"
 }

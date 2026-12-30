@@ -970,6 +970,30 @@ pub async fn add_highlight(
     .await
 }
 
+/// Marker-highlight selected text: `rects` are the per-line selection rectangles in normalized
+/// page coordinates and `text` is the selected words stored in the annotation's `/Contents`.
+pub async fn add_text_highlight(
+    input: &str,
+    page: u32,
+    rects: &[NormalizedRect],
+    color: RgbColor,
+    text: &str,
+    output: &str,
+) -> Result<(), String> {
+    tauri_invoke_unit(
+        "cmd_add_text_highlight",
+        &serde_json::json!({
+            "input": input,
+            "page": page,
+            "rects": rects,
+            "color": color,
+            "text": text,
+            "output": output
+        }),
+    )
+    .await
+}
+
 pub async fn add_redact(
     input: &str,
     page: u32,

@@ -1020,5 +1020,13 @@
   "print.sides_two_long": "Fronte-retro (lato lungo)",
   "print.sides_two_short": "Fronte-retro (lato corto)",
   "settings.show_bottom_bar": "Mostra la barra rapida inferiore",
-  "settings.show_bottom_bar_hint": "Barra di azioni rapide in fondo alla vista del documento (Riepilogo rapido, Modifica PDF, Aggiungi un timbro, Organizza, Confronta). Le azioni restano disponibili dalla barra degli strumenti e dai pannelli laterali quando è nascosta."
+  "settings.show_bottom_bar_hint": "Barra di azioni rapide in fondo alla vista del documento (Riepilogo rapido, Modifica PDF, Aggiungi un timbro, Organizza, Confronta). Le azioni restano disponibili dalla barra degli strumenti e dai pannelli laterali quando è nascosta.",
+  "color.yellow": "Giallo",
+  "color.green": "Verde",
+  "color.blue": "Blu",
+  "color.pink": "Rosa",
+  "color.orange": "Arancione",
+  "studio.text_highlight.applied": "Testo selezionato evidenziato",
+  "studio.comments.remove_highlight": "Rimuovi evidenziazione",
+  "studio.comments.highlight_removed": "Evidenziazione rimossa"
 }

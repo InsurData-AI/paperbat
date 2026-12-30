@@ -1020,5 +1020,13 @@
   "print.sides_two_long": "Two-sided (long edge)",
   "print.sides_two_short": "Two-sided (short edge)",
   "settings.show_bottom_bar": "Show bottom quick bar",
-  "settings.show_bottom_bar_hint": "Quick-action bar at the bottom of the document view (Quick summary, Edit PDF, Add stamp, Organize, Compare). Its actions stay available from the toolbar and side panels when hidden."
+  "settings.show_bottom_bar_hint": "Quick-action bar at the bottom of the document view (Quick summary, Edit PDF, Add stamp, Organize, Compare). Its actions stay available from the toolbar and side panels when hidden.",
+  "color.yellow": "Yellow",
+  "color.green": "Green",
+  "color.blue": "Blue",
+  "color.pink": "Pink",
+  "color.orange": "Orange",
+  "studio.text_highlight.applied": "Highlighted selected text",
+  "studio.comments.remove_highlight": "Remove highlight",
+  "studio.comments.highlight_removed": "Removed highlight"
 }

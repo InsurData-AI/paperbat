@@ -1020,5 +1020,13 @@
   "print.sides_two_long": "双面（长边）",
   "print.sides_two_short": "双面（短边）",
   "settings.show_bottom_bar": "显示底部快捷栏",
-  "settings.show_bottom_bar_hint": "文档视图底部的快捷操作栏（快速摘要、编辑 PDF、添加印章、整理、对比）。隐藏后，这些操作仍可通过工具栏和侧边面板使用。"
+  "settings.show_bottom_bar_hint": "文档视图底部的快捷操作栏（快速摘要、编辑 PDF、添加印章、整理、对比）。隐藏后，这些操作仍可通过工具栏和侧边面板使用。",
+  "color.yellow": "黄色",
+  "color.green": "绿色",
+  "color.blue": "蓝色",
+  "color.pink": "粉色",
+  "color.orange": "橙色",
+  "studio.text_highlight.applied": "已高亮所选文本",
+  "studio.comments.remove_highlight": "移除高亮",
+  "studio.comments.highlight_removed": "已移除高亮"
 }

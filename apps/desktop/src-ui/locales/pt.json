@@ -1020,5 +1020,13 @@
   "print.sides_two_long": "Frente e verso (borda longa)",
   "print.sides_two_short": "Frente e verso (borda curta)",
   "settings.show_bottom_bar": "Mostrar barra rápida inferior",
-  "settings.show_bottom_bar_hint": "Barra de ações rápidas na parte inferior da visualização do documento (Resumo Rápido, Editar PDF, Adicionar um Carimbo, Organizar, Comparar). As ações continuam disponíveis na barra de ferramentas e nos painéis laterais quando ocultada."
+  "settings.show_bottom_bar_hint": "Barra de ações rápidas na parte inferior da visualização do documento (Resumo Rápido, Editar PDF, Adicionar um Carimbo, Organizar, Comparar). As ações continuam disponíveis na barra de ferramentas e nos painéis laterais quando ocultada.",
+  "color.yellow": "Amarelo",
+  "color.green": "Verde",
+  "color.blue": "Azul",
+  "color.pink": "Rosa",
+  "color.orange": "Laranja",
+  "studio.text_highlight.applied": "Texto selecionado realçado",
+  "studio.comments.remove_highlight": "Remover realce",
+  "studio.comments.highlight_removed": "Realce removido"
 }

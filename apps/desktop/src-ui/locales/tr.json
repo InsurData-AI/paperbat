@@ -1020,5 +1020,13 @@
   "print.sides_two_long": "Çift yüz (uzun kenar)",
   "print.sides_two_short": "Çift yüz (kısa kenar)",
   "settings.show_bottom_bar": "Alt hızlı eylem çubuğunu göster",
-  "settings.show_bottom_bar_hint": "Belge görünümünün altındaki hızlı eylem çubuğu (Hızlı Özet, PDF Düzenle, Damga Ekle, Düzenle, Karşılaştır). Gizlendiğinde eylemleri araç çubuğunda ve yan panellerde kullanılabilir kalır."
+  "settings.show_bottom_bar_hint": "Belge görünümünün altındaki hızlı eylem çubuğu (Hızlı Özet, PDF Düzenle, Damga Ekle, Düzenle, Karşılaştır). Gizlendiğinde eylemleri araç çubuğunda ve yan panellerde kullanılabilir kalır.",
+  "color.yellow": "Sarı",
+  "color.green": "Yeşil",
+  "color.blue": "Mavi",
+  "color.pink": "Pembe",
+  "color.orange": "Turuncu",
+  "studio.text_highlight.applied": "Seçili metin vurgulandı",
+  "studio.comments.remove_highlight": "Vurguyu kaldır",
+  "studio.comments.highlight_removed": "Vurgu kaldırıldı"
 }

@@ -24,7 +24,8 @@ use pdf_core::{
     PreflightReport, RgbColor, SearchHit, SignatureExtractOptions, SignatureInfo, SigningIdentity,
     SigningIdentityInfo, SigningTime, SystemFontFamily, TemplateKind, TextEditStyle,
     add_freehand_ink, add_header_footer_bates, add_highlight_rect, add_redact_rect, add_stamp,
-    add_sticky_note, add_text_annotation_rich, add_watermark, burst_pdf, compare_pdfs,
+    add_sticky_note, add_text_annotation_rich, add_text_highlight, add_watermark, burst_pdf,
+    compare_pdfs,
     compress_pdf, create_identity_pkcs12, create_sample_pdf, create_template_pdf_localized,
     crop_page_to_rect, crop_pages, delete_annotation, delete_pdf_image, docx_to_pdf,
     edit_text_block_styled, export_pages_to_images, export_to_docx, export_to_html,
@@ -825,6 +826,30 @@ async fn cmd_add_highlight(
             page,
             rect,
             color,
+            &PathBuf::from(output),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn cmd_add_text_highlight(
+    input: String,
+    page: u32,
+    rects: Vec<NormalizedRect>,
+    color: RgbColor,
+    text: String,
+    output: String,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        add_text_highlight(
+            &PathBuf::from(input),
+            page,
+            &rects,
+            color,
+            &text,
             &PathBuf::from(output),
         )
     })
@@ -2009,6 +2034,7 @@ pub fn run() {
             cmd_sign_with_certificate,
             cmd_add_text,
             cmd_add_highlight,
+            cmd_add_text_highlight,
             cmd_add_redact,
             cmd_add_stamp,
             cmd_add_watermark,

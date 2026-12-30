@@ -1020,5 +1020,13 @@
   "print.sides_two_long": "وجهان (حافة طويلة)",
   "print.sides_two_short": "وجهان (حافة قصيرة)",
   "settings.show_bottom_bar": "إظهار شريط الإجراءات السريعة السفلي",
-  "settings.show_bottom_bar_hint": "شريط الإجراءات السريعة أسفل عرض المستند (ملخص سريع، تحرير PDF، إضافة ختم، تنظيم، مقارنة). تظل إجراءاته متاحة من شريط الأدوات واللوحات الجانبية عند إخفائه."
+  "settings.show_bottom_bar_hint": "شريط الإجراءات السريعة أسفل عرض المستند (ملخص سريع، تحرير PDF، إضافة ختم، تنظيم، مقارنة). تظل إجراءاته متاحة من شريط الأدوات واللوحات الجانبية عند إخفائه.",
+  "color.yellow": "أصفر",
+  "color.green": "أخضر",
+  "color.blue": "أزرق",
+  "color.pink": "وردي",
+  "color.orange": "برتقالي",
+  "studio.text_highlight.applied": "تم تمييز النص المحدد",
+  "studio.comments.remove_highlight": "إزالة التمييز",
+  "studio.comments.highlight_removed": "تمت إزالة التمييز"
 }

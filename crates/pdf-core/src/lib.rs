@@ -100,7 +100,7 @@ pub(crate) fn write_atomic(
 
 pub use annotate::{
     AddTextOptions, RgbColor, add_highlight_rect, add_stamp, add_text_annotation,
-    add_text_annotation_rich, add_text_annotation_styled, add_watermark,
+    add_text_annotation_rich, add_text_annotation_styled, add_text_highlight, add_watermark,
 };
 pub use cert_sign::{
     AppearanceLabels, CertSignOptions, NewIdentity, SigningIdentity, SigningIdentityInfo,

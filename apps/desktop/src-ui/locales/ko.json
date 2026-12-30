@@ -1020,5 +1020,13 @@
   "print.sides_two_long": "양면(긴 가장자리)",
   "print.sides_two_short": "양면(짧은 가장자리)",
   "settings.show_bottom_bar": "하단 빠른 작업 표시줄 표시",
-  "settings.show_bottom_bar_hint": "문서 보기 하단의 빠른 작업 표시줄(빠른 요약, PDF 편집, 스탬프 추가, 구성, 비교). 숨겨도 각 작업은 도구 모음과 측면 패널에서 계속 사용할 수 있습니다."
+  "settings.show_bottom_bar_hint": "문서 보기 하단의 빠른 작업 표시줄(빠른 요약, PDF 편집, 스탬프 추가, 구성, 비교). 숨겨도 각 작업은 도구 모음과 측면 패널에서 계속 사용할 수 있습니다.",
+  "color.yellow": "노란색",
+  "color.green": "초록색",
+  "color.blue": "파란색",
+  "color.pink": "분홍색",
+  "color.orange": "주황색",
+  "studio.text_highlight.applied": "선택한 텍스트를 강조 표시했습니다",
+  "studio.comments.remove_highlight": "강조 제거",
+  "studio.comments.highlight_removed": "강조를 제거했습니다"
 }

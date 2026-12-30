@@ -1020,5 +1020,13 @@
   "print.sides_two_long": "Recto verso (bord long)",
   "print.sides_two_short": "Recto verso (bord court)",
   "settings.show_bottom_bar": "Afficher la barre rapide du bas",
-  "settings.show_bottom_bar_hint": "Barre d'actions rapides en bas de la vue du document (Résumé rapide, Modifier le PDF, Ajouter un tampon, Organiser, Comparer). Ses actions restent disponibles dans la barre d'outils et les panneaux latéraux lorsqu'elle est masquée."
+  "settings.show_bottom_bar_hint": "Barre d'actions rapides en bas de la vue du document (Résumé rapide, Modifier le PDF, Ajouter un tampon, Organiser, Comparer). Ses actions restent disponibles dans la barre d'outils et les panneaux latéraux lorsqu'elle est masquée.",
+  "color.yellow": "Jaune",
+  "color.green": "Vert",
+  "color.blue": "Bleu",
+  "color.pink": "Rose",
+  "color.orange": "Orange",
+  "studio.text_highlight.applied": "Texte sélectionné surligné",
+  "studio.comments.remove_highlight": "Supprimer le surlignage",
+  "studio.comments.highlight_removed": "Surlignage supprimé"
 }

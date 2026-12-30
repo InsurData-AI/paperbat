@@ -1020,5 +1020,13 @@
   "print.sides_two_long": "Beidseitig (lange Kante)",
   "print.sides_two_short": "Beidseitig (kurze Kante)",
   "settings.show_bottom_bar": "Untere Schnellaktionsleiste anzeigen",
-  "settings.show_bottom_bar_hint": "Schnellaktionsleiste am unteren Rand der Dokumentansicht (Kurzzusammenfassung, PDF bearbeiten, Stempel hinzufügen, Organisieren, Vergleichen). Die Aktionen bleiben über die Werkzeugleiste und die Seitenbereiche erreichbar, wenn sie ausgeblendet ist."
+  "settings.show_bottom_bar_hint": "Schnellaktionsleiste am unteren Rand der Dokumentansicht (Kurzzusammenfassung, PDF bearbeiten, Stempel hinzufügen, Organisieren, Vergleichen). Die Aktionen bleiben über die Werkzeugleiste und die Seitenbereiche erreichbar, wenn sie ausgeblendet ist.",
+  "color.yellow": "Gelb",
+  "color.green": "Grün",
+  "color.blue": "Blau",
+  "color.pink": "Rosa",
+  "color.orange": "Orange",
+  "studio.text_highlight.applied": "Ausgewählter Text hervorgehoben",
+  "studio.comments.remove_highlight": "Hervorhebung entfernen",
+  "studio.comments.highlight_removed": "Hervorhebung entfernt"
 }

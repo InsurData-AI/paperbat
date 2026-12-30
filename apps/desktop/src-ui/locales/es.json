@@ -1020,5 +1020,13 @@
   "print.sides_two_long": "Doble cara (borde largo)",
   "print.sides_two_short": "Doble cara (borde corto)",
   "settings.show_bottom_bar": "Mostrar la barra rápida inferior",
-  "settings.show_bottom_bar_hint": "Barra de acciones rápidas en la parte inferior de la vista del documento (Resumen rápido, Editar PDF, Añadir un sello, Organizar, Comparar). Sus acciones siguen disponibles en la barra de herramientas y los paneles laterales cuando se oculta."
+  "settings.show_bottom_bar_hint": "Barra de acciones rápidas en la parte inferior de la vista del documento (Resumen rápido, Editar PDF, Añadir un sello, Organizar, Comparar). Sus acciones siguen disponibles en la barra de herramientas y los paneles laterales cuando se oculta.",
+  "color.yellow": "Amarillo",
+  "color.green": "Verde",
+  "color.blue": "Azul",
+  "color.pink": "Rosa",
+  "color.orange": "Naranja",
+  "studio.text_highlight.applied": "Texto seleccionado resaltado",
+  "studio.comments.remove_highlight": "Quitar resaltado",
+  "studio.comments.highlight_removed": "Resaltado quitado"
 }

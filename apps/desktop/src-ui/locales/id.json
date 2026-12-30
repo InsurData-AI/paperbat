@@ -1020,5 +1020,13 @@
   "print.sides_two_long": "Dua sisi (tepi panjang)",
   "print.sides_two_short": "Dua sisi (tepi pendek)",
   "settings.show_bottom_bar": "Tampilkan bilah cepat bawah",
-  "settings.show_bottom_bar_hint": "Bilah aksi cepat di bagian bawah tampilan dokumen (Ringkasan Cepat, Edit PDF, Tambahkan Stempel, Atur, Bandingkan). Aksinya tetap tersedia di bilah alat dan panel samping saat disembunyikan."
+  "settings.show_bottom_bar_hint": "Bilah aksi cepat di bagian bawah tampilan dokumen (Ringkasan Cepat, Edit PDF, Tambahkan Stempel, Atur, Bandingkan). Aksinya tetap tersedia di bilah alat dan panel samping saat disembunyikan.",
+  "color.yellow": "Kuning",
+  "color.green": "Hijau",
+  "color.blue": "Biru",
+  "color.pink": "Merah Muda",
+  "color.orange": "Oranye",
+  "studio.text_highlight.applied": "Teks yang dipilih disorot",
+  "studio.comments.remove_highlight": "Hapus sorotan",
+  "studio.comments.highlight_removed": "Sorotan dihapus"
 }

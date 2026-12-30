@@ -2387,6 +2387,16 @@ kbd,
   background: rgba(56, 189, 248, 0.08);
 }
 
+/* Highlight annotations are painted into the page content, so their marker box must let
+   text-selection drags pass through to the text layer underneath. Focusing from the
+   Comments list still draws the focus ring. */
+.pdf-annot-drawing.pdf-annot-passive,
+.pdf-annot-drawing.pdf-annot-passive:hover {
+  pointer-events: none;
+  border-color: transparent;
+  background: transparent;
+}
+
 .pdf-annot-focused {
   outline: 2px solid #f97316;
   outline-offset: 2px;
@@ -3130,6 +3140,48 @@ kbd,
 .pdf-text-layer ::selection {
   background: rgba(59, 130, 246, 0.34);
   color: transparent;
+}
+
+/* Floating marker palette offered after selecting text in Select mode */
+.text-highlight-popover {
+  position: absolute;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: var(--bg-chrome);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: default;
+  pointer-events: auto;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.text-highlight-popover-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-inline: 1px 2px;
+}
+
+.text-highlight-popover .wb-swatch {
+  width: 20px;
+  height: 20px;
+}
+
+.text-highlight-popover .wb-swatch:hover,
+.text-highlight-popover .wb-swatch:focus-visible {
+  transform: scale(1.15);
+}
+
+.text-highlight-popover .wb-swatch:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
 }
 
 .right-rail {

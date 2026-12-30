@@ -1020,5 +1020,13 @@
   "print.sides_two_long": "دو رو (لبه بلند)",
   "print.sides_two_short": "دو رو (لبه کوتاه)",
   "settings.show_bottom_bar": "نمایش نوار سریع پایین",
-  "settings.show_bottom_bar_hint": "نوار کنش‌های سریع در پایین نمای سند (خلاصهٔ سریع، ویرایش PDF، افزودن مهر، سازمان‌دهی، مقایسه). هنگام پنهان بودن، این کنش‌ها از نوار ابزار و پنل‌های کناری در دسترس می‌مانند."
+  "settings.show_bottom_bar_hint": "نوار کنش‌های سریع در پایین نمای سند (خلاصهٔ سریع، ویرایش PDF، افزودن مهر، سازمان‌دهی، مقایسه). هنگام پنهان بودن، این کنش‌ها از نوار ابزار و پنل‌های کناری در دسترس می‌مانند.",
+  "color.yellow": "زرد",
+  "color.green": "سبز",
+  "color.blue": "آبی",
+  "color.pink": "صورتی",
+  "color.orange": "نارنجی",
+  "studio.text_highlight.applied": "متن انتخاب‌شده برجسته شد",
+  "studio.comments.remove_highlight": "حذف برجسته‌سازی",
+  "studio.comments.highlight_removed": "برجسته‌سازی حذف شد"
 }

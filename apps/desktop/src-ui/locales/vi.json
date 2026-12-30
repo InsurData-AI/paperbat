@@ -1020,5 +1020,13 @@
   "print.sides_two_long": "Hai mặt (cạnh dài)",
   "print.sides_two_short": "Hai mặt (cạnh ngắn)",
   "settings.show_bottom_bar": "Hiện thanh thao tác nhanh ở dưới",
-  "settings.show_bottom_bar_hint": "Thanh thao tác nhanh ở cuối khung xem tài liệu (Tóm tắt nhanh, Chỉnh sửa PDF, Thêm con dấu, Sắp xếp, So sánh). Khi ẩn, các thao tác vẫn có trong thanh công cụ và các bảng bên."
+  "settings.show_bottom_bar_hint": "Thanh thao tác nhanh ở cuối khung xem tài liệu (Tóm tắt nhanh, Chỉnh sửa PDF, Thêm con dấu, Sắp xếp, So sánh). Khi ẩn, các thao tác vẫn có trong thanh công cụ và các bảng bên.",
+  "color.yellow": "Vàng",
+  "color.green": "Xanh lá",
+  "color.blue": "Xanh dương",
+  "color.pink": "Hồng",
+  "color.orange": "Cam",
+  "studio.text_highlight.applied": "Đã tô sáng văn bản đã chọn",
+  "studio.comments.remove_highlight": "Xóa tô sáng",
+  "studio.comments.highlight_removed": "Đã xóa tô sáng"
 }

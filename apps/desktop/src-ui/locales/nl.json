@@ -1020,5 +1020,13 @@
   "print.sides_two_long": "Dubbelzijdig (lange rand)",
   "print.sides_two_short": "Dubbelzijdig (korte rand)",
   "settings.show_bottom_bar": "Onderste snelle-actiebalk tonen",
-  "settings.show_bottom_bar_hint": "Snelle-actiebalk onderaan de documentweergave (Snelle samenvatting, PDF bewerken, Stempel toevoegen, Ordenen, Vergelijken). De acties blijven beschikbaar via de werkbalk en zijpanelen wanneer de balk verborgen is."
+  "settings.show_bottom_bar_hint": "Snelle-actiebalk onderaan de documentweergave (Snelle samenvatting, PDF bewerken, Stempel toevoegen, Ordenen, Vergelijken). De acties blijven beschikbaar via de werkbalk en zijpanelen wanneer de balk verborgen is.",
+  "color.yellow": "Geel",
+  "color.green": "Groen",
+  "color.blue": "Blauw",
+  "color.pink": "Roze",
+  "color.orange": "Oranje",
+  "studio.text_highlight.applied": "Geselecteerde tekst gemarkeerd",
+  "studio.comments.remove_highlight": "Markering verwijderen",
+  "studio.comments.highlight_removed": "Markering verwijderd"
 }

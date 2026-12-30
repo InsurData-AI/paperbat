@@ -43,7 +43,7 @@ fn invert_affine(m: [f32; 6]) -> [f32; 6] {
     [ia, ib, ic, id, -(ia * e + ic * f), -(ib * e + id * f)]
 }
 
-fn encode_pdf_text_string(s: &str) -> Object {
+pub(crate) fn encode_pdf_text_string(s: &str) -> Object {
     if s.is_ascii() {
         lopdf::text_string(s)
     } else {
@@ -229,8 +229,19 @@ pub fn list_annotations(input: &Path) -> Result<Vec<DocumentAnnotation>> {
                 .map(decode_pdf_text_string)
                 .is_some_and(|s| s.eq_ignore_ascii_case("Done"));
 
+            // Paperbat's own text-selection highlights keep the highlighted words in /Contents
+            // for other PDF tools; the private flag marks them as markers, not comment threads.
+            let pb_text_markup = dict
+                .get(b"PBTextMarkup")
+                .ok()
+                .and_then(|o| match o {
+                    Object::Reference(r) => doc.get_object(*r).ok(),
+                    other => Some(other),
+                })
+                .and_then(|o| o.as_bool().ok())
+                .unwrap_or(false);
             let is_comment = matches!(subtype.as_str(), "Text" | "FreeText" | "Caret")
-                || !contents.trim().is_empty();
+                || (!contents.trim().is_empty() && !pb_text_markup);
             let kind = if is_comment { "comment" } else { "drawing" }.to_string();
 
             out.push(DocumentAnnotation {
@@ -320,7 +331,9 @@ pub fn update_annotation(
     Ok(())
 }
 
-/// Delete an annotation from `/Annots` and remove its matching `/PBNote` fallback badge if present.
+/// Delete an annotation from `/Annots` and remove the marked-content drawing it painted onto
+/// the page, if any: the `/PBNote` sticky-note badge or a `/PBHl` highlight fill whose tag
+/// matches the annotation's `/PBHlId`.
 pub fn delete_annotation(
     input: &Path,
     page_1based: u32,
@@ -343,21 +356,34 @@ pub fn delete_annotation(
         )));
     }
     let removed = annots.remove(annot_index);
-    let note_tag = match &removed {
-        Object::Reference(r) => doc
-            .get_object(*r)
-            .ok()
-            .and_then(|o| o.as_dict().ok())
-            .and_then(|d| d.get(b"PBNoteId").ok())
-            .map(decode_pdf_text_string),
-        Object::Dictionary(d) => d.get(b"PBNoteId").ok().map(decode_pdf_text_string),
+    let removed_dict = match &removed {
+        Object::Reference(r) => doc.get_object(*r).ok().and_then(|o| o.as_dict().ok()),
+        Object::Dictionary(d) => Some(d),
         _ => None,
-    }
-    .filter(|s| !s.is_empty());
+    };
+    // Marked-content blocks painted for this annotation: the sticky-note badge (/PBNote) and
+    // the burned-in highlight fill (/PBHl), each tagged with the annotation's own id.
+    let strip_tags: Vec<(&[u8], String)> = removed_dict
+        .map(|d| {
+            [
+                (b"PBNote".as_slice(), b"PBNoteId".as_slice()),
+                (crate::annotate::HIGHLIGHT_MARKER_TAG, b"PBHlId".as_slice()),
+            ]
+            .into_iter()
+            .filter_map(|(tag_name, key)| {
+                d.get(key)
+                    .ok()
+                    .map(decode_pdf_text_string)
+                    .filter(|s| !s.is_empty())
+                    .map(|tag| (tag_name, tag))
+            })
+            .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
 
     set_page_annots(&mut doc, page_id, annots_ref, annots);
 
-    if let Some(tag) = note_tag
+    if !strip_tags.is_empty()
         && let Ok(content) = doc.get_and_decode_page_content(page_id)
     {
         let mut filtered = Vec::with_capacity(content.operations.len());
@@ -371,20 +397,20 @@ pub fn delete_annotation(
                 }
                 continue;
             }
-            if op.operator == "BDC"
+            let is_tagged_block = op.operator == "BDC"
                 && op
                     .operands
                     .first()
                     .and_then(|o| o.as_name().ok())
-                    .is_some_and(|n| n == b"PBNote")
+                    .is_some_and(|n| strip_tags.iter().any(|(tag_name, _)| *tag_name == n))
                 && op
                     .operands
                     .get(1)
                     .and_then(|o| o.as_dict().ok())
                     .and_then(|d| d.get(b"Id").ok())
                     .map(decode_pdf_text_string)
-                    .is_some_and(|id| id == tag)
-            {
+                    .is_some_and(|id| strip_tags.iter().any(|(_, tag)| *tag == id));
+            if is_tagged_block {
                 skip_depth = 1;
                 continue;
             }
