@@ -164,7 +164,10 @@ enum EditDock {
     Right,
 }
 
-const HIGHLIGHT_SWATCHES: &[&str] = &["#fef08a", "#bbf7d0", "#bae6fd", "#fbcfe8", "#fed7aa"];
+// Shared marker palette for every highlight tool (text-selection palette, Highlight Region
+// quick tool and Word Ribbon highlight row). These are the Tailwind 400 shades — two steps
+// deeper than the earlier 200-level pastels so the highlight reads clearly on the page.
+const HIGHLIGHT_SWATCHES: &[&str] = &["#facc15", "#4ade80", "#38bdf8", "#f472b6", "#fb923c"];
 
 /// Locale key and English fallback for the color name of each swatch in `HIGHLIGHT_SWATCHES`.
 const HIGHLIGHT_SWATCH_NAMES: &[(&str, &str)] = &[
@@ -5476,7 +5479,7 @@ pub fn DocumentStudio(
                             class="color-picker-input"
                             style="width:20px;height:20px"
                             title=move || i18n.t("editor.highlight_custom", "Custom highlight color")
-                            prop:value=move || edit_block_highlight.get().unwrap_or_else(|| "#fef08a".to_string())
+                            prop:value=move || edit_block_highlight.get().unwrap_or_else(|| HIGHLIGHT_SWATCHES[0].to_string())
                             on:input=move |ev| set_edit_block_highlight.set(Some(event_target_value(&ev)))
                         />
                         <button
@@ -7283,7 +7286,7 @@ pub fn DocumentStudio(
                                             type="button"
                                             class=move || if text_highlight.with(Option::is_some) { "wb-btn active" } else { "wb-btn" }
                                             title=move || i18n.t("editor.highlight", "Highlight")
-                                            on:click=move |_| set_text_highlight.update(|h| *h = if h.is_some() { None } else { Some("#fef08a".to_string()) })
+                                            on:click=move |_| set_text_highlight.update(|h| *h = if h.is_some() { None } else { Some(HIGHLIGHT_SWATCHES[0].to_string()) })
                                         >"▟"</button>
                                     </>
                                 }.into_any(),
