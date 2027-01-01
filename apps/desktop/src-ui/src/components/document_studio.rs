@@ -1532,6 +1532,19 @@ pub fn DocumentStudio(
     // Search, Summary, Compare, Bookmarks, Forms, Preflight & Extracted Text
     let (search_query, set_search_query) = signal(String::new());
     let (search_hits, set_search_hits) = signal::<Vec<SearchHit>>(Vec::new());
+    // Search highlights belong to the Search panel: once the panel closes (its close button,
+    // another drawer taking its place, or anything else that leaves the Search tab) the hits
+    // and the find-box query are dropped together, so the on-page marks disappear and nothing
+    // still suggests a search whose results are no longer shown.
+    let search_panel_open = StoredValue::new(false);
+    Effect::new(move |_| {
+        let open = right_tab.get() == Some(RightDrawerTab::Search);
+        if search_panel_open.get_value() && !open {
+            set_search_hits.set(Vec::new());
+            set_search_query.set(String::new());
+        }
+        search_panel_open.set_value(open);
+    });
     let (extracted_text, set_extracted_text) = signal::<Option<String>>(None);
     let (summary, set_summary) = signal::<Option<PdfSummary>>(None);
     let (compare_report, set_compare_report) = signal::<Option<CompareReport>>(None);
@@ -5724,7 +5737,36 @@ pub fn DocumentStudio(
                             node_ref=search_input_ref
                             dir="auto"
                             prop:value=move || search_query.get()
-                            on:input=move |ev| set_search_query.set(event_target_value(&ev))
+                            on:input=move |ev| {
+                                let query = event_target_value(&ev);
+                                let emptied = query.trim().is_empty();
+                                set_search_query.set(query);
+                                if emptied {
+                                    // Emptying the find box ends the search and closes its panel.
+                                    set_search_hits.set(Vec::new());
+                                    set_right_tab.update(|t| {
+                                        if *t == Some(RightDrawerTab::Search) {
+                                            *t = None;
+                                        }
+                                    });
+                                }
+                            }
+                            on:keydown=move |ev: leptos::ev::KeyboardEvent| {
+                                if ev.key() == "Escape" {
+                                    ev.prevent_default();
+                                    ev.stop_propagation();
+                                    set_search_query.set(String::new());
+                                    set_search_hits.set(Vec::new());
+                                    set_right_tab.update(|t| {
+                                        if *t == Some(RightDrawerTab::Search) {
+                                            *t = None;
+                                        }
+                                    });
+                                    if let Some(el) = search_input_ref.get_untracked() {
+                                        let _ = el.blur();
+                                    }
+                                }
+                            }
                             placeholder=move || i18n.t("studio.find_placeholder", "Find text (Ctrl+F)")
                         />
                     </form>
