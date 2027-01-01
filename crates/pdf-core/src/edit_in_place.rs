@@ -1,3 +1,4 @@
+use crate::text_encoding::TextEncoding;
 use crate::{PdfError, Result, RgbColor};
 use image::{ColorType, codecs::jpeg::JpegEncoder};
 use lopdf::{
@@ -653,7 +654,9 @@ impl FontMetrics {
         if self.is_composite_2byte
             && bytes.len() >= 2
             && bytes.len().is_multiple_of(2)
-            && (!self.cid_widths.is_empty() || !self.cid_ranges.is_empty())
+            && (!self.cid_widths.is_empty()
+                || !self.cid_ranges.is_empty()
+                || self.default_width.is_some())
         {
             let mut decoded_chars = decoded.chars();
             for pair in bytes.as_chunks::<2>().0 {
@@ -691,9 +694,9 @@ impl FontMetrics {
     }
 }
 
-fn decode_bytes_with_enc(bytes: &[u8], encoding: Option<&lopdf::Encoding<'_>>) -> String {
+fn decode_bytes_with_enc(bytes: &[u8], encoding: Option<&TextEncoding<'_>>) -> String {
     if let Some(enc) = encoding
-        && let Ok(s) = Document::decode_text(enc, bytes)
+        && let Ok(s) = enc.decode_to_string(bytes)
     {
         return s;
     }
@@ -716,7 +719,7 @@ pub(crate) struct MeasuredTextOp {
 
 pub(crate) fn measure_and_decode_text_op(
     op: &Operation,
-    encoding: Option<&lopdf::Encoding<'_>>,
+    encoding: Option<&TextEncoding<'_>>,
     metrics: &FontMetrics,
     font_size: f32,
     tc: f32,
@@ -952,10 +955,10 @@ fn inspect_page_internal(
 
     // Collect page font encodings and exact glyph width tables
     let fonts_map = doc.get_page_fonts(page_id).unwrap_or_default();
-    let mut encodings: BTreeMap<Vec<u8>, lopdf::Encoding<'_>> = BTreeMap::new();
+    let mut encodings: BTreeMap<Vec<u8>, TextEncoding<'_>> = BTreeMap::new();
     let mut font_metrics_map: BTreeMap<Vec<u8>, FontMetrics> = BTreeMap::new();
     for (name, font_dict) in &fonts_map {
-        if let Ok(enc) = font_dict.get_font_encoding(doc) {
+        if let Some(enc) = crate::text_encoding::font_text_encoding(doc, font_dict) {
             encodings.insert(name.clone(), enc);
         }
         let key_str = String::from_utf8_lossy(name);
@@ -1852,13 +1855,13 @@ fn encode_pdf_font_lines(
     }
     let fonts_map = doc.get_page_fonts(page_id).ok()?;
     let font_dict = fonts_map.get(font_key.as_bytes())?;
-    let enc = font_dict.get_font_encoding(doc).ok()?;
+    let enc = crate::text_encoding::font_text_encoding(doc, font_dict)?;
     let is_hex = font_dict
         .get(b"Subtype")
         .ok()
         .and_then(|o| o.as_name().ok())
         == Some(b"Type0")
-        || matches!(enc, lopdf::Encoding::UnicodeMapEncoding(_));
+        || enc.is_unicode_map();
     let mut encoded_lines = Vec::new();
     for raw_line in text.split('\n') {
         let clean = raw_line.trim_end_matches('\r');

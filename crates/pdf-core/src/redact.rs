@@ -175,7 +175,7 @@ impl Scrubber<'_> {
             if let Some(Ok(dict)) = resolve_obj(doc, value).map(Object::as_dict) {
                 let key = String::from_utf8_lossy(name);
                 fonts.insert(name.clone(), FontMetrics::from_dict(doc, dict, &key));
-                if let Ok(enc) = dict.get_font_encoding(doc) {
+                if let Some(enc) = crate::text_encoding::font_text_encoding(doc, dict) {
                     encodings.insert(name.clone(), enc);
                 }
             }
@@ -456,7 +456,7 @@ enum FormResult {
 /// Conservative text-space bounding box of a text operator, plus its horizontal advance.
 fn text_extent(
     op: &Operation,
-    encoding: Option<&lopdf::Encoding<'_>>,
+    encoding: Option<&crate::text_encoding::TextEncoding<'_>>,
     metrics: &FontMetrics,
     st: &State,
 ) -> (Rect, f32) {
